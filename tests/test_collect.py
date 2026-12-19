@@ -104,6 +104,30 @@ class Collect(unittest.TestCase):
         self.assertEqual(report["failed"], ["2026-12-01-1-base-2: no answer in 10 minutes"])
         self.assertEqual((rows[0]["mentions"], rows[1]["mentions"]), ("1", ""))
 
+    def test_jobs_run_at_the_same_time_and_keep_the_order(self):
+        import threading
+        import time
+        gate, active, peak = threading.Lock(), [0], [0]
+
+        def run(cmd, cwd):
+            with gate:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            time.sleep(0.05)
+            with gate:
+                active[0] -= 1
+            n = cmd[-1].split()[0]
+            ok = n != "q2"
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"result": f"{n} Acme Notes" if ok else "",
+                                                                    "total_cost_usd": 0.01}), "")
+        rows = [dict(row(rep=str(i)), prompt=f"q{i} ask") for i in range(1, 5)]
+        report = self.run_collect(rows, run, jobs=4)
+        self.assertGreater(peak[0], 1)
+        self.assertEqual((report["asked"], report["saved"]), (4, 3))
+        self.assertEqual(report["failed"], ["2026-12-01-1-base-2: empty answer"])
+        self.assertAlmostEqual(report["usd"], 0.04)
+        self.assertEqual([r["mentions"] for r in rows], ["1", "", "1", "1"])
+
     def test_limit_and_nothing_pending(self):
         fake = Fake({"result": "x"})
         self.assertEqual(self.run_collect([row(), row(rep="2")], fake, limit=1)["asked"], 1)

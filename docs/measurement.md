@@ -93,7 +93,7 @@ point `TMPDIR` somewhere else. A run that takes over 10 minutes is reported as f
 (`<csv>-answers/`), and the row gets its sources, cites (any URL on your domains) and mentions (the brand or one of
 `panel.aliases` as a whole word). `notes` says the row was filled automatically: read the answer before trusting
 mentions, because a brand named in a warning counts as named. `lost_reason`, `accuracy` and `wrong_claim` stay for
-you. `--limit` asks only the first rows, `--model` picks the model, `--out` writes elsewhere. ChatGPT, Gemini and
+you. `--jobs` asks several at the same time (4 by default; each answer takes about a minute), `--limit` asks only the first rows, `--model` picks the model, `--out` writes elsewhere. ChatGPT, Gemini and
 the rest are still filled by hand.
 
 ## Write the questions per market

@@ -16,8 +16,9 @@ import json
 import re
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Callable, Iterable, List, Optional
+from typing import Callable, Iterable, List, Optional, Tuple
 
 from .panel import domain
 
@@ -66,14 +67,15 @@ def command(model: str, max_usd: float) -> List[str]:
 
 def collect(rows: List[dict], brand_names: Iterable[str], own: Iterable[str], answers_dir: Path,
             model: str = "sonnet", max_usd: float = 0.5, suffix: str = DEFAULT_SUFFIX, limit: Optional[int] = None,
-            run: Runner = _run, workdir: Optional[Path] = None) -> dict:
-    """Ask every pending Claude row. Changes `rows` in place and returns what was spent and what failed."""
+            run: Runner = _run, workdir: Optional[Path] = None, jobs: int = 1) -> dict:
+    """Ask every pending Claude row, `jobs` at a time. Changes `rows` in place and returns what was spent and what
+    failed. Each answer takes about a minute, so a panel of 30 questions goes from half an hour to a few minutes."""
     names = [n for n in brand_names if n]
     own = {domain(d) for d in own}
     pending = [r for r in rows if r.get("engine", "").lower() == "claude" and not r.get("mentions") and not r.get("cites")]
     if limit is not None:
         pending = pending[:limit]
-    report = {"asked": 0, "saved": 0, "failed": [], "usd": 0.0}
+    report = {"asked": len(pending), "saved": 0, "failed": [], "usd": 0.0}
     if not pending:
         return report
     with tempfile.TemporaryDirectory(prefix="stay-cited-", dir=workdir) as tmp:
@@ -81,25 +83,23 @@ def collect(rows: List[dict], brand_names: Iterable[str], own: Iterable[str], an
         if found:
             raise RuntimeError(f"{found} would be read by every run: run from a temporary folder outside it "
                                "(TMPDIR) or move the file")
-        for r in pending:
-            report["asked"] += 1
+        answers_dir.mkdir(parents=True, exist_ok=True)
+
+        def ask(r: dict) -> Tuple[float, Optional[str]]:
+            """(cost, failure). Fills the row on success; every run reads the same empty folder."""
             key = "-".join(r.get(k, "") or "x" for k in ("date", "prompt_id", "variant", "repetition"))
             try:
                 proc = run(command(model, max_usd) + [r["prompt"] + suffix], tmp)
             except subprocess.TimeoutExpired:
-                report["failed"].append(f"{key}: no answer in 10 minutes")
-                continue
+                return 0.0, f"{key}: no answer in 10 minutes"
             try:
                 out = json.loads(proc.stdout)
             except ValueError:
-                report["failed"].append(f"{key}: no JSON from claude ({(proc.stderr or '').strip()[:120]})")
-                continue
-            report["usd"] += float(out.get("total_cost_usd") or 0)
+                return 0.0, f"{key}: no JSON from claude ({(proc.stderr or '').strip()[:120]})"
+            cost = float(out.get("total_cost_usd") or 0)
             text = out.get("result") or ""
             if out.get("is_error") or not text.strip():
-                report["failed"].append(f"{key}: {out.get('subtype') or 'empty answer'}")
-                continue
-            answers_dir.mkdir(parents=True, exist_ok=True)
+                return cost, f"{key}: {out.get('subtype') or 'empty answer'}"
             path = answers_dir / f"{key}.md"
             path.write_text(text, encoding="utf-8")
             urls = urls_in(text)
@@ -108,5 +108,13 @@ def collect(rows: List[dict], brand_names: Iterable[str], own: Iterable[str], an
             r["mentions"] = "1" if names_brand(text, names) else "0"
             note = f"auto: claude {model}, answer in {path.name}; check mentions"
             r["notes"] = f"{r['notes']} · {note}" if r.get("notes") else note
-            report["saved"] += 1
+            return cost, None
+
+        with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+            for cost, failure in pool.map(ask, pending):  # map keeps the CSV order in the report
+                report["usd"] += cost
+                if failure:
+                    report["failed"].append(failure)
+                else:
+                    report["saved"] += 1
     return report

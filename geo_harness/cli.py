@@ -194,7 +194,8 @@ def _panel_collect(args, config, rows) -> int:
     try:
         result = collect.collect(rows, names, panel.own_domains_of(cfg, config.site_url), answers,
                                  model=args.model, max_usd=args.max_usd,
-                                 suffix=cfg.get("collect_suffix", collect.DEFAULT_SUFFIX), limit=args.limit)
+                                 suffix=cfg.get("collect_suffix", collect.DEFAULT_SUFFIX), limit=args.limit,
+                                 jobs=args.jobs)
     except (RuntimeError, FileNotFoundError) as e:
         print(e)
         return 2
@@ -304,6 +305,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default="sonnet", help="collect: Claude model")
     p.add_argument("--max-usd", type=float, default=0.5, help="collect: budget per answer")
     p.add_argument("--limit", type=int, help="collect: ask at most this many rows")
+    p.add_argument("--jobs", type=int, default=4, help="collect: answers asked at the same time")
     p.add_argument("--answers", help="collect: folder for the answers (default: <csv>-answers)")
     p.add_argument("--out", help="collect: write the filled CSV here instead of over the input")
     p.set_defaults(func=cmd_panel)
