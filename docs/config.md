@@ -30,7 +30,7 @@ Relative paths inside the file are resolved from the file's own directory.
 | `ignore_link_classes` | list | `related`, `next`, `breadcrumbs` | Links inside elements with these classes are navigation, not prose (R11, R13, C1). `nav`, `header`, `footer` and `aside` are always ignored, except that R11 accepts a byline in the `header` or an `aside` of the article |
 | `hidden_classes` | list | `[]` | Classes your stylesheet hides (`display: none`). R10 uses them to tell a hidden `h1`, because the checks do not read CSS |
 | `title_suffix` | string | `""` | Removed from `<title>` before T1 and T2 (e.g. `" \| Acme Notes"`) |
-| `target_queries` | `{path: query}` | `{}` | T1 (the title must contain the query's words), T2 (two pages with the same query always clash) |
+| `target_queries` | `{path: query}` or `{path: {query, also}}` | `{}` | T1 (the title must contain the query's words), T2 (two pages with the same query always clash). `also` lists other searches that land on the page: `queries` matches them, the title need not contain them. Keys starting with `_` are notes |
 | `entities` | list | `[]` | Product or tool names. T2 only compares pages that name the same entities, or where one names none |
 | `reviewed_pairs` | list of `{pair: [a, b], why}` | `[]` | T2 pairs a person reviewed and kept on purpose. Write the reason. Any other shape is an error, not a silent skip |
 | `planned` | path to a JSON file | `null` | Guides written but not published yet, as `[{path, title, h1}]`. T2 compares them too, so a clash shows before the day the page goes out. Generate the file from wherever you keep your schedule. A planned path that is already on disk is ignored: the published page wins |
@@ -48,6 +48,7 @@ Relative paths inside the file are resolved from the file's own directory.
 | R6 | `mcp_url` (`null`): the endpoint the server card must mention |
 | R7 | `all_pages` (`false`): require `index.md` next to every page, not only the home page |
 | R8 | `path` (`"search-index.json"`) |
+| R9 | `data_nosnippet` (`"review"`): `"block"` makes a `data-nosnippet` section a blocking issue instead of a review |
 | R10 | `min_words` (`100`) |
 | R11 | `min_author_words` (`30`): what the author page must say, menus excluded |
 | R13 | `min_inbound` (`2`), `exclude_sources` (`[]`): path prefixes whose links do not count (changelogs, news) |

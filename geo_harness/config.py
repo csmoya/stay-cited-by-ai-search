@@ -20,7 +20,7 @@ DEFAULT_RULES = {
     "R6": {"level": "off", "mcp_url": None},
     "R7": {"level": "warn", "all_pages": False},
     "R8": {"level": "off", "path": "search-index.json"},
-    "R9": {"level": "block"},
+    "R9": {"level": "block", "data_nosnippet": "review"},
     "R10": {"level": "block", "min_words": 100},
     "R11": {"level": "block", "min_author_words": 30},
     "R12": {"level": "block"},
@@ -101,7 +101,19 @@ class Config:
     def _normalize_paths(self):
         """/guides/x and /guides/x/ in geo.json name the same page."""
         d = self.data
-        d["target_queries"] = {_norm_key(k): v for k, v in d["target_queries"].items()}
+        # A target query is a string, or {"query": ..., "also": [...]} when other searches land on the same page
+        # (`queries` matches those too; T1 and T2 only read `query`). Other keys, such as a source, are kept for you.
+        queries, self.also_queries = {}, {}
+        for k, v in d["target_queries"].items():
+            if k.startswith("_"):
+                continue
+            if isinstance(v, dict):
+                if not isinstance(v.get("query"), str):
+                    raise ConfigError(f'target_queries.{k} needs a "query" string, got {json.dumps(v)}')
+                self.also_queries[_norm_key(k)] = list(v.get("also", []))
+                v = v["query"]
+            queries[_norm_key(k)] = v
+        d["target_queries"] = queries
         for x in d["reviewed_pairs"]:
             # A pair written as a bare list used to be skipped in silence, so T2 kept warning about it.
             if not (isinstance(x, dict) and isinstance(x.get("pair"), list) and len(x["pair"]) == 2):

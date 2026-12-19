@@ -30,6 +30,14 @@ class Queries(SiteCase, unittest.TestCase):
         self.assertEqual([r["query"] for r in data["far"]], ["encrypt vault"])
         self.assertIn("a title will not move them", queries.format_review(data))
 
+    def test_also_queries_match_their_guide(self):
+        cfg = {"title_suffix": " | Acme", "target_queries": {"_note": "ignored", "/guides/md": {"query": "export notes markdown",
+                                                             "also": ["notes to md"], "source": "GSC"}}}
+        ctx = self.ctx(self.site(), cfg)
+        self.assertEqual(ctx.config["target_queries"], {"/guides/md/": "export notes markdown"})
+        data = queries.review(ctx, [{"query": "notes to md file", "clicks": 0, "impressions": 5, "position": 4.0}])
+        self.assertEqual((data["close"][0]["guide"], data["close"][0]["match"]), ("/guides/md/", "target"))
+
     def test_an_untargeted_query_is_paired_with_the_closest_title(self):
         ctx = self.ctx(self.site(), {"title_suffix": " | Acme"})
         data = queries.review(ctx, [{"query": "markdown notes export", "clicks": 0, "impressions": 5, "position": 9.0}])
@@ -58,6 +66,17 @@ class Queries(SiteCase, unittest.TestCase):
         self.assertNotIn("/guides/long/", out.getvalue().split("Below position")[1])
 
 
+    def test_entity_with_several_words_or_a_slug_finds_its_page(self):
+        root = self.site_dir({"guides/setup/index.html": "<title>Using Basic Memory with your notes</title><h1>Basic Memory setup</h1><p>x</p>",
+                              "guides/other/index.html": "<title>Export notes</title><h1>Export</h1><p>x</p>",
+                              "geo.json": '{"site": {"url": "https://example.com"}}'})
+        for entity in ("Basic Memory", "basic-memory"):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(cli.main(["inventory", str(root), "--entity", entity]), 0)
+            self.assertIn("/guides/setup/", out.getvalue(), entity)
+            self.assertNotIn("/guides/other/", out.getvalue(), entity)
+
 class Relevance(SiteCase, unittest.TestCase):
     def test_cli_relevance(self):
         root = self.site_dir({"geo.json": '{"panel": {"relevance_terms": ["memory"]}}',
@@ -73,6 +92,26 @@ class Relevance(SiteCase, unittest.TestCase):
         got = panel.relevance(rows, ["memory", "mcp", "ai"])
         self.assertEqual(got[0], (1.0, "https://a.test/ai-memory-tools", ["memory", "mcp", "ai"]))
         self.assertEqual(got[1], (0.0, "https://b.test/recipes", []))
+
+
+class Series(SiteCase, unittest.TestCase):
+    HEAD = "date,engine,prompt_id,variant,repetition,prompt,mentions,cites\n"
+
+    def test_summary_reads_several_weeks_as_one_series(self):
+        root = self.site_dir({"geo.json": "{}", "w1.csv": self.HEAD + "2026-12-01,claude,1,base,1,q,0,0\n",
+                              "w2.csv": self.HEAD + "2026-12-08,claude,1,base,1,q,1,0\n"})
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = cli.main(["panel", "--config", str(root / "geo.json"), "summary", str(root / "w1.csv"), str(root / "w2.csv")])
+        self.assertEqual(code, 0)
+        self.assertIn("2026-12-01", out.getvalue())
+        self.assertIn("2026-12-08", out.getvalue())
+
+    def test_collect_takes_one_file(self):
+        root = self.site_dir({"geo.json": "{}", "a.csv": self.HEAD, "b.csv": self.HEAD})
+        with redirect_stdout(io.StringIO()):
+            code = cli.main(["panel", "--config", str(root / "geo.json"), "collect", str(root / "a.csv"), str(root / "b.csv")])
+        self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":

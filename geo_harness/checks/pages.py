@@ -39,10 +39,13 @@ def _per_page(pages: Dict[str, Page], judge) -> List[Issue]:
 def snippet_eligible(ctx: Context) -> List[Issue]:
     """No indexable page opts out of snippets: only snippet-eligible pages can be linked from AI answers."""
     issues = []
+    block_sections = ctx.params("R9").get("data_nosnippet") == "block"
     for url, page in ctx.site.indexable.items():
         d = page.data
         if re.search(r"nosnippet|max-snippet\s*:\s*0\b", d.robots_directives):
             issues.append(Issue(f"{url} (blocks snippets)", url=url))
+        elif d.has_data_nosnippet and block_sections:
+            issues.append(Issue(f"{url} (sections excluded by data-nosnippet)", url=url))
         elif d.has_data_nosnippet:
             issues.append(Issue(f"{url} (review sections excluded by data-nosnippet)", advisory=True, url=url))
     return issues

@@ -51,10 +51,10 @@ def read_queries(path) -> List[dict]:
     return out
 
 
-def _guide_for(query: str, targets: Dict[str, str], titles: Dict[str, str]) -> tuple:
+def _guide_for(query: str, targets: Dict[str, str], titles: Dict[str, str], also: Dict[str, list]) -> tuple:
     words = set(content_words(query))
     for url, target in targets.items():
-        if target and set(content_words(target)) <= words:
+        if any(t and set(content_words(t)) <= words for t in [target, *also.get(url, [])]):
             return url, "target"
     best, shared = None, 0
     for url, title in titles.items():
@@ -72,7 +72,7 @@ def review(ctx: Context, rows: List[dict], near: int = NEAR) -> dict:
     titles = {u: clean_title(p.data.title, suffix) for u, p in ctx.site.indexable.items() if ctx.config.is_guide(u)}
     close = []
     for r in sorted((r for r in rows if r["position"] <= near), key=lambda r: r["position"]):
-        url, how = _guide_for(r["query"], targets, titles)
+        url, how = _guide_for(r["query"], targets, titles, ctx.config.also_queries)
         item = {**r, "guide": url, "match": how}
         if url and url in titles:
             item["title"] = titles[url]

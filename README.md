@@ -208,7 +208,7 @@ Markdown note app") against prompts in buyer words ("my notes are a mess across 
 per lost question, the pages the answers read instead, with their type (forum, review site, comparison, product...),
 and ranks the pages that come back across questions. `panel cited --live` fetches every URL of yours the answers cite
 and says which now redirect or fail: when most do, the engines are reading an older version of the site.
-`panel collect` fills the Claude rows itself, one `claude -p` run per answer from an empty temporary folder with
+`panel summary` (and `urls`, `gap`, `cited`) read several CSVs as one series, one file per week. `panel collect` fills the Claude rows itself, one `claude -p` run per answer from an empty temporary folder with
 only web search and fetch, so nothing of your project, memory or connectors leaks into the answer. `panel authority` compares your
 authority score with the median of the category leaders, using whatever metric you pick as long as it is the same one
 every time, and `panel relevance` scores the pages that link to you by how on-topic they are.

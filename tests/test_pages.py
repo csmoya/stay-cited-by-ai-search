@@ -14,6 +14,12 @@ class Snippets(SiteCase, unittest.TestCase):
             with self.subTest(robots=robots, body=body):
                 self.assertEqual(len(pages.snippet_eligible(self.ctx({"index.html": page(robots=robots, body=body)}))), 1)
 
+    def test_data_nosnippet_is_a_review_unless_configured_to_block(self):
+        files = {"index.html": page(body="<div data-nosnippet>x</div>")}
+        self.assertTrue(pages.snippet_eligible(self.ctx(files))[0].advisory)
+        strict = self.ctx(files, {"rules": {"R9": {"level": "block", "data_nosnippet": "block"}}})
+        self.assertFalse(pages.snippet_eligible(strict)[0].advisory)
+
     def test_limited_snippet_and_noindex_pages_pass(self):
         files = {"index.html": page(robots="max-snippet:50"), "x/index.html": page(robots="noindex, nosnippet")}
         self.assertEqual(pages.snippet_eligible(self.ctx(files)), [])

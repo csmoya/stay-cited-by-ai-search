@@ -70,9 +70,12 @@ def cmd_inventory(args) -> int:
     ctx = _context(args)
     if args.entity:
         from .checks.cannibalization import candidates
+        from .checks.titles import content_words
         e = args.entity.lower()
+        tokens = set(content_words(e.replace("-", " ")))
+        slug = "-".join(e.replace("-", " ").split())
         for url, c in sorted(candidates(ctx).items()):
-            if e in c.words or e in url.lower():
+            if (tokens and tokens <= c.words) or slug in url.lower():
                 print(f"{url}  '{c.title}'" + (f"  query: {c.query}" if c.query else ""))
         return 0
     print("\n".join(inventory_lines(ctx)))
@@ -155,7 +158,12 @@ def cmd_panel(args) -> int:
     if not args.csv:
         print("panel summary/urls/gap/cited/collect/authority/relevance need a CSV file")
         return 2
-    rows = panel.read_csv(args.csv)
+    if len(args.csv) > 1 and args.action not in ("summary", "urls", "gap", "cited"):
+        print(f"panel {args.action} reads one CSV")
+        return 2
+    # Several CSVs are one series (one file per week): the summary spans their dates.
+    rows = [r for path in args.csv for r in panel.read_csv(path)]
+    args.csv = args.csv[0]
     if args.action == "relevance":
         if not cfg["relevance_terms"]:
             print("Set panel.relevance_terms in geo.json: the words of your category.")
@@ -318,7 +326,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = with_config(sub.add_parser("panel", help="AI answer panel: template, summary, urls, gap, cited, collect, authority, relevance"))
     p.add_argument("--site", help="urls: check expected pages against the local build")
     p.add_argument("action", choices=("template", "summary", "urls", "gap", "cited", "collect", "authority", "relevance"))
-    p.add_argument("csv", nargs="?")
+    p.add_argument("csv", nargs="*", help="one CSV, or several of one series for summary, urls, gap and cited")
     p.add_argument("--engines")
     p.add_argument("--repetitions", type=int, default=3)
     p.add_argument("--variants", default="base,brand")
