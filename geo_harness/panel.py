@@ -250,12 +250,20 @@ _HOST_KINDS = (
     ("video", {"youtube", "youtu", "vimeo", "tiktok", "video", "videos"}),
     ("reference", {"wikipedia", "wiki", "wikis"}),
     ("review-site", {"g2", "capterra", "trustpilot", "producthunt", "getapp", "review", "reviews"}),
+    # Listings an answer reads to learn how to install or connect a tool: get listed, keep the entry accurate.
+    ("directory", {"mcpservers", "glama", "smithery", "pulsemcp", "mcpmarket", "chromewebstore", "pypi", "npmjs",
+                   "unpkg", "sourcepulse", "alternativeto", "saasworthy"}),
+    ("code", {"github", "githubusercontent", "gitlab", "codeberg", "huggingface"}),
+    ("paper", {"arxiv", "aclanthology", "openreview", "semanticscholar", "researchgate"}),
 )
+# Blogging platforms: whatever the path, a post.
+_BLOG_HOSTS = {"dev", "hackernoon", "medium", "substack", "hashnode", "wordpress", "blogspot", "ghost"}
 
 
 def page_type(url: str) -> str:
-    """What kind of page a cited URL is, from its host and path: forum, video, reference, review-site, product,
-    collection, comparison, listicle, pricing, article, home or page. A first pass to open and confirm."""
+    """What kind of page a cited URL is, from its host and path: forum, video, reference, review-site, directory,
+    code, paper, product, collection, comparison, listicle, pricing, article, home or page. A first pass to open
+    and confirm."""
     try:
         parts = urlsplit(url if "://" in url else f"https://{url}")
     except ValueError:
@@ -263,9 +271,15 @@ def page_type(url: str) -> str:
     host = parts.netloc.lower().removeprefix("www.")
     path = parts.path.lower() or "/"
     words = set(re.split(r"[.-]", host))
+    if host == "dev.to" or words & (_BLOG_HOSTS - {"dev"}):
+        return "article"
     for kind, names in _HOST_KINDS:
         if words & names:
             return kind
+    if path.endswith(".pdf"):
+        return "paper"
+    if re.search(r"/(?:directory|directories|directorio|servers|integrations|apps|marketplace)/[^/]+", path):
+        return "directory"
     market = any(m in host for m in _MARKETPLACES)
     editorial = bool(_EDITORIAL.match(path)) or host.split(".")[0] in ("blog", "docs", "help", "support")
     if not editorial:

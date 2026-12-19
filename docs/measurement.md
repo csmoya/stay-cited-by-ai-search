@@ -62,7 +62,7 @@ out) and lists, per question, the pages they read instead and the type of each. 
 pages that come back across questions: those are your competition more than the brands they name. Answers that cite
 nothing are counted apart, because an answer from memory will not move soon with one new page.
 
-The type is read from the URL only: forum, video, reference, review-site, listicle, comparison, product,
+The type is read from the URL only: forum, video, reference, review-site, directory (MCP and extension listings, package registries), code, paper, listicle, comparison, product,
 collection, pricing, article, home or page. Open the page before acting on it.
 
 ## Do the URLs the answers cite still work?
