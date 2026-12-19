@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 from typing import List, Optional, Set
 
 from ..core import Context, Issue, summarize
+from ..site import Page
 from ..urls import normalize_path, site_path
 from .head import canonical_elsewhere
 
@@ -30,9 +31,24 @@ def sitemap_matches_disk(ctx: Context) -> List[Issue]:
     noindex = set(ctx.site.pages) - on_disk
     issues = [f"missing from sitemap: {u}" for u in sorted(on_disk - listed)
               if not canonical_elsewhere(ctx, u)]
-    issues += [f"in sitemap but {'noindex' if u in noindex else 'not on disk'}: {u}"
-               for u in sorted(listed - on_disk)]
+    for u in sorted(listed - on_disk):
+        pretty = _pretty_file(ctx, u)
+        if pretty is not None:
+            if not Page(u, pretty).indexable:
+                issues.append(f"in sitemap but noindex: {u} ({pretty.name})")
+            continue
+        issues.append(f"in sitemap but {'noindex' if u in noindex else 'not on disk'}: {u}")
     return summarize(issues)
+
+
+def _pretty_file(ctx: Context, path: str):
+    """Cloudflare Pages, Netlify and Vercel serve /a from a.html as well as from a/index.html. Only a sitemap entry
+    is looked up this way: those files are not pages for the other rules (they are often printables or fragments)."""
+    rel = path.strip("/")
+    if not rel or not path.startswith("/") or rel.endswith(".html"):
+        return None
+    f = ctx.site.root / f"{rel}.html"
+    return f if f.is_file() else None
 
 
 def no_noindex_in_sitemap(ctx: Context) -> List[Issue]:

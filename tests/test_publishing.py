@@ -33,6 +33,14 @@ class SitemapGates(SiteCase, unittest.TestCase):
                  "<loc>https://example.com</loc><loc>https://example.com/a</loc>"}
         self.assertEqual(publishing.sitemap_matches_disk(self.ctx(files)), [])
 
+    def test_pretty_url_served_from_a_html_file(self):
+        files = {"index.html": page(), "map.html": page(), "hidden.html": page(robots="noindex"),
+                 "sitemap.xml": sitemap("/", "/map", "/hidden", "/nowhere")}
+        messages = [i.message for i in publishing.sitemap_matches_disk(self.ctx(files))]
+        self.assertNotIn("in sitemap but not on disk: /map/", messages)
+        self.assertIn("in sitemap but noindex: /hidden/ (hidden.html)", messages)
+        self.assertIn("in sitemap but not on disk: /nowhere/", messages)
+
     def test_url_of_another_host_in_the_sitemap(self):
         files = {"index.html": page(), "sitemap.xml": "<loc>https://example.com/</loc><loc>https://old.test/</loc>"}
         self.assertIn("not on disk: https://old.test/", publishing.sitemap_matches_disk(self.ctx(files))[0].message)
