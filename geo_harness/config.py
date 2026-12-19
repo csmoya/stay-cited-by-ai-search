@@ -100,8 +100,11 @@ class Config:
         """/guides/x and /guides/x/ in geo.json name the same page."""
         d = self.data
         d["target_queries"] = {_norm_key(k): v for k, v in d["target_queries"].items()}
-        d["reviewed_pairs"] = [{**x, "pair": [normalize_path(u) for u in x["pair"]]}
-                               if isinstance(x, dict) and "pair" in x else x for x in d["reviewed_pairs"]]
+        for x in d["reviewed_pairs"]:
+            # A pair written as a bare list used to be skipped in silence, so T2 kept warning about it.
+            if not (isinstance(x, dict) and isinstance(x.get("pair"), list) and len(x["pair"]) == 2):
+                raise ConfigError(f'reviewed_pairs entries are {{"pair": [a, b], "why": "..."}}, not {json.dumps(x)}')
+        d["reviewed_pairs"] = [{**x, "pair": [normalize_path(u) for u in x["pair"]]} for x in d["reviewed_pairs"]]
         d["coverage"] = {t: {**s, "pages": [normalize_path(u) for u in s["pages"]]}
                          if isinstance(s, dict) and "pages" in s else s for t, s in d["coverage"].items()}
         if d["author"].get("page"):

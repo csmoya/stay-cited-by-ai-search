@@ -40,6 +40,11 @@ class ConfigTests(SiteCase, unittest.TestCase):
         self.assertEqual(c["coverage"]["t"]["pages"], ["/g/a/"])
         self.assertEqual(c["author"]["page"], "/about/ada/")
 
+    def test_a_reviewed_pair_written_as_a_bare_list_is_an_error(self):
+        for bad in (["/g/a/", "/g/b/"], {"pair": ["/g/a/"]}, {"why": "x"}):
+            with self.assertRaisesRegex(ConfigError, "reviewed_pairs entries"):
+                Config({"reviewed_pairs": [bad]})
+
     def test_find_and_load_relative_paths(self):
         root = self.site_dir({"geo.json": json.dumps({"_note": "ignored", "site": {"url": "https://a.test/"}}),
                               "site/index.html": "<h1>x</h1>"})
