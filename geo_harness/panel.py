@@ -320,6 +320,17 @@ def series_days(rows: List[dict]) -> int:
     return (datetime.date.fromisoformat(dates[-1]) - datetime.date.fromisoformat(dates[0])).days
 
 
+def relevance(rows: List[dict], terms: List[str], enough: int = 3) -> List[Tuple[float, str, List[str]]]:
+    """Topical relevance (0 to 1) of pages that link to you or mention you, by the category terms in their title
+    and URL: `enough` terms already score 1. A link from an off-topic page carries less weight with AI search."""
+    out = []
+    for r in rows:
+        text = f"{r.get('title', '')} {r.get('url', '')}".lower()
+        hits = [t for t in terms if t.lower() in text]
+        out.append((min(1.0, len(hits) / enough), r.get("url", ""), hits))
+    return sorted(out, key=lambda x: (-x[0], x[1]))
+
+
 def authority_gap(rows: List[dict]) -> Optional[dict]:
     """Your authority score against the category leaders on the latest date.
     Rows: domain, score, date, role (own | leader), source. Use the same metric source every time."""

@@ -32,7 +32,8 @@ Relative paths inside the file are resolved from the file's own directory.
 | `title_suffix` | string | `""` | Removed from `<title>` before T1 and T2 (e.g. `" \| Acme Notes"`) |
 | `target_queries` | `{path: query}` | `{}` | T1 (the title must contain the query's words), T2 (two pages with the same query always clash) |
 | `entities` | list | `[]` | Product or tool names. T2 only compares pages that name the same entities, or where one names none |
-| `reviewed_pairs` | list of `{pair: [a, b], why}` | `[]` | T2 pairs a person reviewed and kept on purpose. Write the reason |
+| `reviewed_pairs` | list of `{pair: [a, b], why}` | `[]` | T2 pairs a person reviewed and kept on purpose. Write the reason. Any other shape is an error, not a silent skip |
+| `planned` | path to a JSON file | `null` | Guides written but not published yet, as `[{path, title, h1}]`. T2 compares them too, so a clash shows before the day the page goes out. Generate the file from wherever you keep your schedule. A planned path that is already on disk is ignored: the published page wins |
 | `coverage` | `{topic: {pages: [...], subquestions: {name: [regex...]}}}` | `{}` | C1 |
 
 ## Rules
@@ -80,6 +81,7 @@ Default levels are listed in [`rules.md`](rules.md) and by `python3 -m geo_harne
 | `panel.personas` | `{name: prefix}`, a sentence prepended to every prompt for that variant |
 | `panel.own_domains` | Excluded from the cited-sources ranking; with `site.url`, what `panel cited` and `panel gap` count as yours (subdomains included) |
 | `panel.aliases` | Other names of the brand for `panel collect` to recognise in an answer (`site.brand` always counts) |
+| `panel.relevance_terms` | Words of your category. `panel relevance LINKS.csv` (columns `url,title`) scores each page that links to you or mentions you by how many of them its title and URL carry |
 | `panel.collect_suffix` | Text `panel collect` appends to every prompt (default: a request to list the URLs used). Keep it fixed once the series starts |
 
 Keep the prompt text identical between runs. Changing a word changes the answers, and the series stops being

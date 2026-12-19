@@ -211,7 +211,12 @@ and says which now redirect or fail: when most do, the engines are reading an ol
 `panel collect` fills the Claude rows itself, one `claude -p` run per answer from an empty temporary folder with
 only web search and fetch, so nothing of your project, memory or connectors leaks into the answer. `panel authority` compares your
 authority score with the median of the category leaders, using whatever metric you pick as long as it is the same one
-every time.
+every time, and `panel relevance` scores the pages that link to you by how on-topic they are.
+
+**Search Console queries.** `queries SITE Queries.csv` (or the whole export zip) lists the queries already at
+position 15 or better, the guide that should answer each (from `target_queries`, or the closest title as a
+suggestion) and whether that title passes T1. Below position 15 a new title moves nothing, so those are listed
+apart.
 
 **Refreshes.** `refresh register` records a page's word count before an edit and picks controls: pages in the same
 section with the closest baseline impressions, frozen while the experiment runs. `refresh close` classifies the edit
@@ -265,7 +270,7 @@ Most of these are things that went wrong first.
 
 ```text
 geo_harness/
-  cli.py              commands: check, inventory, rules, bots, profiles, panel, refresh, metrics, cohorts
+  cli.py              commands: check, inventory, rules, bots, profiles, panel, queries, refresh, metrics, cohorts
   config.py           geo.json defaults, merge and validation
   extract.py          one-pass HTML extraction (stdlib HTMLParser)
   urls.py             one path per page, however its URL is written
@@ -275,7 +280,8 @@ geo_harness/
   checks/             discovery (R1-R8), pages (R9-R16), head (R17, R19, R20), links (R18), products (R21-R23), publishing (G1-G3),
                       titles (T1), cannibalization (T2), coverage (C1)
   live/               http (the only network code), bots, profiles
-  panel.py            AI answer panel: template, Wilson intervals, sources, lost reasons, gap, authority gap
+  panel.py            AI answer panel: template, Wilson intervals, sources, lost reasons, gap, authority gap, relevance
+  queries.py          Search Console queries near page one, matched to their guide's title
   collect.py          panel rows answered by clean `claude -p` runs
   refreshes.py        refreshes measured against a control group
   exports.py          page and daily search exports

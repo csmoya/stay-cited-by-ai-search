@@ -68,7 +68,21 @@ def cmd_check(args) -> int:
 
 def cmd_inventory(args) -> int:
     ctx = _context(args)
+    if args.entity:
+        from .checks.cannibalization import candidates
+        e = args.entity.lower()
+        for url, c in sorted(candidates(ctx).items()):
+            if e in c.words or e in url.lower():
+                print(f"{url}  '{c.title}'" + (f"  query: {c.query}" if c.query else ""))
+        return 0
     print("\n".join(inventory_lines(ctx)))
+    return 0
+
+
+def cmd_queries(args) -> int:
+    from . import queries
+    data = queries.review(_context(args), queries.read_queries(args.export), args.near)
+    print(json.dumps(data, indent=2, ensure_ascii=False) if args.format == "json" else queries.format_review(data))
     return 0
 
 
@@ -139,9 +153,16 @@ def cmd_panel(args) -> int:
         w.writerows(rows)
         return 0
     if not args.csv:
-        print("panel summary/urls/gap/cited/collect/authority need a CSV file")
+        print("panel summary/urls/gap/cited/collect/authority/relevance need a CSV file")
         return 2
     rows = panel.read_csv(args.csv)
+    if args.action == "relevance":
+        if not cfg["relevance_terms"]:
+            print("Set panel.relevance_terms in geo.json: the words of your category.")
+            return 2
+        for score, url, hits in panel.relevance(rows, cfg["relevance_terms"]):
+            print(f"{score:.2f}  {url}  ({', '.join(hits) or 'no category terms'})")
+        return 0
     if args.action == "collect":
         return _panel_collect(args, config, rows)
     if args.action in ("summary", "urls", "gap", "cited"):
@@ -270,6 +291,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = with_config(sub.add_parser("inventory", help="print the indexable paths (save it after a good publish, for G3)"))
     p.add_argument("site")
+    p.add_argument("--entity", help="instead, list the guides (planned ones too) that name this product")
     p.set_defaults(func=cmd_inventory)
 
     p = with_config(sub.add_parser("rules", help="list rules and their configured level"))
@@ -293,9 +315,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("csv")
     p.set_defaults(func=cmd_metrics)
 
-    p = with_config(sub.add_parser("panel", help="AI answer panel: template, summary, urls, gap, cited, collect, authority"))
+    p = with_config(sub.add_parser("panel", help="AI answer panel: template, summary, urls, gap, cited, collect, authority, relevance"))
     p.add_argument("--site", help="urls: check expected pages against the local build")
-    p.add_argument("action", choices=("template", "summary", "urls", "gap", "cited", "collect", "authority"))
+    p.add_argument("action", choices=("template", "summary", "urls", "gap", "cited", "collect", "authority", "relevance"))
     p.add_argument("csv", nargs="?")
     p.add_argument("--engines")
     p.add_argument("--repetitions", type=int, default=3)
@@ -309,6 +331,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--answers", help="collect: folder for the answers (default: <csv>-answers)")
     p.add_argument("--out", help="collect: write the filled CSV here instead of over the input")
     p.set_defaults(func=cmd_panel)
+
+    p = with_config(sub.add_parser("queries", help="Search Console queries near page one and their guide's title"))
+    p.add_argument("site")
+    p.add_argument("export", help="Queries.csv or the zip Search Console exports")
+    p.add_argument("--near", type=int, default=15, help="position from which a better title can help")
+    p.add_argument("--format", choices=("text", "json"), default="text")
+    p.set_defaults(func=cmd_queries)
 
     p = with_config(sub.add_parser("refresh", help="refreshes measured against a control group"))
     p.add_argument("action", choices=("register", "close", "check", "measure", "list"))

@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from geo_harness.checks import cannibalization as cb
@@ -85,3 +86,18 @@ class Cannibalization(SiteCase, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_a_planned_page_clashes_before_it_is_published(self):
+        files = site({"a": "Export notes to Markdown"})
+        files["planned.json"] = json.dumps([{"path": "/guides/b/", "title": "Export notes as Markdown files"},
+                                            {"path": "/guides/a/", "title": "Already published wins"},
+                                            {"path": "/blog/x/", "title": "Not a guide: ignored"}])
+        ctx = self.ctx(files, {"planned": "planned.json"})
+        self.assertEqual(self.levels(ctx), [("block", "/guides/a/", "/guides/b/")])
+        self.assertEqual(cb.candidates(ctx)["/guides/a/"].title, "Export notes to Markdown")
+
+    def test_a_planned_entry_without_a_title_is_an_error(self):
+        files = site({"a": "Export notes to Markdown"})
+        files["planned.json"] = json.dumps([{"path": "/guides/b/"}])
+        with self.assertRaisesRegex(ValueError, "planned entries"):
+            cb.clashes(self.ctx(files, {"planned": "planned.json"}))

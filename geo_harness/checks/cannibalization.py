@@ -1,6 +1,7 @@
 """T2: two pages of the same site should not answer the same search.
 
-Compares title, h1 and target query of every guide. Words are weighted by how rare they are on the site
+Compares title, h1 and target query of every guide, and of the planned ones (`planned` in geo.json: a JSON
+list of {"path", "title", "h1"} for pages written but not published yet, so a clash shows before the day it goes out). Words are weighted by how rare they are on the site
 (inverse document frequency), so the brand name or the site's main topic counts for little and specific words
 count for a lot. Pages only compete when they share a language and name the same entities (products, tools), or
 when one of them names none: "see what X remembers" and "see what Y remembers" do not compete.
@@ -10,6 +11,7 @@ It measures text similarity, not lost traffic. The real test is search console d
 from __future__ import annotations
 
 import itertools
+import json
 import math
 import re
 from dataclasses import dataclass
@@ -48,7 +50,26 @@ def candidates(ctx: Context) -> Dict[str, Candidate]:
         words = set(content_words(" ".join([title, *page.data.h1, query])))
         out[url] = Candidate(url, title, query, ctx.config.lang_of(url), words, words & entities,
                              leading_question(title))
+    for item in planned(ctx):
+        url = ctx.config.site_path(item["path"]) or item["path"]
+        if url in out or not ctx.config.is_guide(url):
+            continue
+        title, query = clean_title(item["title"], suffix), queries.get(url, "")
+        words = set(content_words(" ".join([title, item.get("h1", ""), query])))
+        out[url] = Candidate(url, title, query, ctx.config.lang_of(url), words, words & entities,
+                             leading_question(title))
     return out
+
+
+def planned(ctx: Context) -> List[dict]:
+    """Pages written but not published, from the file `planned` names. Each needs a path and a title."""
+    if not ctx.config["planned"]:
+        return []
+    items = json.loads(ctx.config.path(ctx.config["planned"]).read_text(encoding="utf-8"))
+    bad = [x for x in items if not (isinstance(x, dict) and x.get("path") and x.get("title"))]
+    if bad:
+        raise ValueError(f'planned entries are {{"path", "title", "h1"}}, not {json.dumps(bad[0])}')
+    return items
 
 
 class Comparator:
