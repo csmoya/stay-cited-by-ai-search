@@ -356,3 +356,22 @@ class Entity(SiteCase, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IgnoredPaths(SiteCase, unittest.TestCase):
+    """A folder that is on disk but is never published (a local preview, a build cache) is not part of the site."""
+
+    FILES = {"index.html": page(body=f"<p>{WORDS}</p>"), "_review/index.html": "<html><head><title>draft</title></head></html>",
+             "_reviews/index.html": page(body=f"<p>{WORDS}</p>")}
+
+    def test_a_page_under_an_ignored_path_is_not_a_page(self):
+        ctx = self.ctx(self.FILES, {"ignore_paths": ["/_review/"]})
+        self.assertEqual(sorted(ctx.site.pages), ["/", "/_reviews/"])
+        self.assertEqual(pages.text_content(ctx), [])
+
+    def test_without_the_setting_it_is_checked_like_any_other(self):
+        self.assertIn("/_review/", self.ctx(self.FILES).site.pages)
+
+    def test_an_entry_that_is_not_a_path_from_the_root_is_an_error(self):
+        with self.assertRaises(ValueError):
+            self.ctx(self.FILES, {"ignore_paths": ["_review"]})

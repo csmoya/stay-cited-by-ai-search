@@ -42,7 +42,7 @@ def _norm(path: str) -> str:
 def _context(args) -> Context:
     site_dir = Path(args.site)
     config = _config_for(args, site_dir)
-    site = Site(site_dir, config["ignore_link_classes"], config["hidden_classes"])
+    site = Site(site_dir, config["ignore_link_classes"], config["hidden_classes"], config["ignore_paths"])
     new = [_norm(p) for p in (getattr(args, "new", None) or [])]
     return Context(site, config, _today(args), new, fetch=http.get_text)
 

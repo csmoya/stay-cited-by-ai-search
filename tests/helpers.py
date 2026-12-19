@@ -64,4 +64,4 @@ class SiteCase:
         for k, v in (config or {}).items():
             data[k] = v
         cfg = Config(data, root)
-        return Context(Site(root, cfg["ignore_link_classes"], cfg["hidden_classes"]), cfg, TODAY, list(new), fetch)
+        return Context(Site(root, cfg["ignore_link_classes"], cfg["hidden_classes"], cfg["ignore_paths"]), cfg, TODAY, list(new), fetch)

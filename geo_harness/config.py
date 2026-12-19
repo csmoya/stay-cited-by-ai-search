@@ -56,6 +56,7 @@ DEFAULTS = {
     "products": [],
     "ignore_link_classes": ["related", "next", "breadcrumbs"],
     "hidden_classes": [],
+    "ignore_paths": [],
     "title_suffix": "",
     "target_queries": {},
     "entities": [],
@@ -123,6 +124,10 @@ class Config:
                          if isinstance(s, dict) and "pages" in s else s for t, s in d["coverage"].items()}
         if d["author"].get("page"):
             d["author"]["page"] = normalize_path(d["author"]["page"])
+        for x in d["ignore_paths"]:
+            # "_review" would also drop /_reviews/: a path from the root, closed with a slash, says which folder.
+            if not (isinstance(x, str) and x.startswith("/") and x.endswith("/") and len(x) > 1):
+                raise ConfigError(f'ignore_paths entries are folders from the root, like "/_review/", not {json.dumps(x)}')
 
     def _validate(self):
         for rid, params in self.data["rules"].items():

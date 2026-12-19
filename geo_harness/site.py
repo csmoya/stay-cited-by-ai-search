@@ -37,16 +37,18 @@ def url_for(site_dir: Path, index_file: Path) -> str:
 class Site:
     """Pages are directories with an index.html; /guides/x/ is guides/x/index.html."""
 
-    def __init__(self, root: Path, ignore_classes=(), hidden_classes=()):
+    def __init__(self, root: Path, ignore_classes=(), hidden_classes=(), ignore_paths=()):
         self.root = Path(root)
         if not self.root.is_dir():
             raise FileNotFoundError(f"{self.root} is not a directory")
         self.ignore_classes = tuple(ignore_classes)
         self.hidden_classes = tuple(hidden_classes)
+        # Folders on disk that are never published (a local preview, a build cache): not pages of the site.
+        self.ignore_paths = tuple(ignore_paths)
 
     @cached_property
     def pages(self) -> Dict[str, Page]:
-        files = sorted(self.root.rglob("index.html"))
+        files = [f for f in sorted(self.root.rglob("index.html")) if not url_for(self.root, f).startswith(self.ignore_paths or ("\0",))]
         return {url_for(self.root, f): Page(url_for(self.root, f), f, self.ignore_classes, self.hidden_classes) for f in files}
 
     @property
