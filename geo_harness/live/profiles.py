@@ -26,11 +26,17 @@ class ProfileReport:
     notes: List[str] = field(default_factory=list)
     rels: List[str] = field(default_factory=list)
     checkable: bool = True
+    url_as_text: bool = False
+
+    @property
+    def links_back(self) -> bool:
+        """An <a> to the site, or the URL in API data (a JSON endpoint stands in for a page that blocks bots)."""
+        return bool(self.rels) or self.url_as_text
 
     @property
     def follow(self) -> str:
         if not self.rels:
-            return "no link to the site"
+            return "URL in the data, no <a>" if self.url_as_text else "no link to the site"
         return "follow" if any("nofollow" not in r for r in self.rels) else "nofollow"
 
 
@@ -43,6 +49,11 @@ def link_rels(html: str, domain: str) -> List[str]:
             rel = re.search(r"""rel\s*=\s*["']([^"']*)""", tag, re.I)
             out.append(rel.group(1).strip().lower() if rel else "")
     return out
+
+
+def url_in_text(text: str, domain: str) -> bool:
+    """The site's URL written out (a JSON API, a plain-text field) even when no <a> points at it."""
+    return bool(re.search(rf"https?:\\?/\\?/(www\.)?{re.escape(domain)}(?![\w.-])", text, re.I))
 
 
 def analyze(text: str, brand: str, domain: str, confused_with=()) -> Tuple[List[str], List[str], List[str]]:
@@ -87,6 +98,7 @@ def check(config, read: Callable[[str], Tuple[int, str]] = _read,
             r.problems.append(f"answers {status}" if status else "does not answer")
         else:
             r.problems, r.notes, r.rels = analyze(text, brand, domain, confused)
+            r.url_as_text = not r.rels and url_in_text(text, domain)
         reports.append(r)
     cross = compare_sameas(home_sameas, profiles) if home_sameas is not None else []
     return reports, cross

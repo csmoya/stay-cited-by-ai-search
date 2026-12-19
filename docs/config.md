@@ -53,7 +53,7 @@ Relative paths inside the file are resolved from the file's own directory.
 | R14 | `max_first_sentence_words` (`35`), `answer_class` (`null`), `filler_openers` (`welcome`, `in this guide`, `in this article`, `in this post`) |
 | R15 | `min_sameas` (`2`, blocks), `target_sameas` (`4`, advisory) |
 | R18 | `ignore` (`["/cdn-cgi/"]`): path prefixes that are not in the folder on purpose (an app, a proxy) |
-| G3 | `inventory` (`null`): file path or URL with the paths that are live today, one per line. An empty inventory falls back to the live sitemap; `first_publish` (`false`) allows an empty one before the first publication (remove it afterwards) |
+| G3 | `inventory` (`null`): file path or URL with the indexable paths that are live today, one per line (`python3 -m geo_harness inventory` writes it). A list that also holds noindex pages makes G3 report them as newly noindex. An empty inventory falls back to the live sitemap; `first_publish` (`false`) allows an empty one before the first publication (remove it afterwards) |
 | R22 | `min_specs` (`3`) |
 | R23 | `min_questions` (`1`) |
 | T1 | `max_length` (`60`) |

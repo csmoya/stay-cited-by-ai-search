@@ -30,6 +30,14 @@ class LinkRels(unittest.TestCase):
         r.rels.append("")
         self.assertEqual(r.follow, "follow")
         self.assertEqual(profiles.ProfileReport("x", "u", "sameAs", 200).follow, "no link to the site")
+        self.assertEqual(profiles.ProfileReport("x", "u", "sameAs", 200, url_as_text=True).follow,
+                         "URL in the data, no <a>")
+
+    def test_url_written_out_without_a_link(self):
+        self.assertTrue(profiles.url_in_text('{"home_page": "https://example.com/"}', "example.com"))
+        self.assertTrue(profiles.url_in_text('"url":"https:\\/\\/www.example.com"', "example.com"))
+        self.assertFalse(profiles.url_in_text("https://example.com.evil.io/", "example.com"))
+        self.assertFalse(profiles.url_in_text("see example.com", "example.com"))
 
 
 class Analyze(unittest.TestCase):
@@ -57,6 +65,13 @@ class Check(unittest.TestCase):
         self.assertFalse(by_id["pkg"].checkable)
         self.assertEqual(by_id["pkg"].problems, [])
         self.assertEqual(by_id["dir"].problems, ["does not answer"])
+
+    def test_url_in_api_data_counts_and_a_bare_mention_does_not(self):
+        api = '{"info": {"name": "Acme Notes", "home_page": "https://example.com/"}}'
+        r = profiles.check(CFG, reader({"https://code.test/acme": (200, api)}))[0][0]
+        self.assertEqual((r.problems, r.links_back, r.follow), ([], True, "URL in the data, no <a>"))
+        r = profiles.check(CFG, reader({"https://code.test/acme": (200, "Acme Notes lives at example.com")}))[0][0]
+        self.assertEqual((r.problems, r.links_back), ([], False))
 
     def test_www_is_stripped_from_the_domain(self):
         reports, _ = profiles.check(CFG, reader({"https://code.test/acme": (200, GOOD)}))

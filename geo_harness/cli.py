@@ -105,6 +105,9 @@ def cmd_profiles(args) -> int:
             print(f"FAIL {r.id} ({r.url}): {'; '.join(r.problems)}")
         elif not r.checkable:
             print(f"warn {r.id}: not checkable ({r.status}, blocks bots)")
+        elif not r.links_back:
+            # Names the brand and the domain, but an engine cannot follow it to the site.
+            print(f"warn {r.id}: 200, names the brand but never links to the site")
         else:
             print(f"ok   {r.id}: 200, links to the site ({r.follow}, {len(r.rels)} link(s))")
         for n in r.notes:
