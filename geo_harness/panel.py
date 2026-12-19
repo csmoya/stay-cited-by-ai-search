@@ -282,6 +282,8 @@ def page_type(url: str) -> str:
         return "listicle"
     if re.search(r"/(?:pricing|precios|planes|plans)(?:/|$)", path):
         return "pricing"
+    if re.search(r"/(?:19|20)\d\d/(?:0?[1-9]|1[0-2])(?:/|$)|/(?:news|noticias|actualidad)/", path):
+        return "article"  # a dated or news URL is an article, wherever the site keeps it
     if editorial or host.split(".")[0] == "blog":
         return "article"
     return "home" if path == "/" else "page"
@@ -467,8 +469,13 @@ def cited_own(rows: List[dict], own: Iterable[str], resolve=None) -> dict:
         if resolve:
             status, final = resolve(u)
             same = _bare(final) == _bare(u)
-            entry.update(status=status, final_url=final,
-                         outcome="broken" if status == 0 or status >= 400 else ("ok" if same else "redirected"))
+            if status in (401, 403):
+                outcome = "sign-in"  # an API or app behind a login (an MCP endpoint): it exists, it is not a page
+            elif status == 0 or status >= 400:
+                outcome = "broken"
+            else:
+                outcome = "ok" if same else "redirected"
+            entry.update(status=status, final_url=final, outcome=outcome)
         urls.append(entry)
     sections: Dict[str, Counter] = {}
     for e in urls:
@@ -477,6 +484,9 @@ def cited_own(rows: List[dict], own: Iterable[str], resolve=None) -> dict:
         if "outcome" in e:
             c[e["outcome"]] += e["citations"]
     return {"urls": urls, "sections": {k: dict(v) for k, v in sorted(sections.items(), key=lambda kv: -kv[1]["citations"])}}
+
+
+MIN_MOVED = 3  # below this, one dead link is a fix to make, not a sign the engines read an old site
 
 
 def _bare(url: str) -> str:
@@ -495,15 +505,15 @@ def format_cited(data: dict) -> str:
     lines = ["Own URLs cited (citations · outcome · url):"]
     for e in data["urls"]:
         outcome = e.get("outcome", "")
-        moved = f" -> {e['final_url']}" if outcome == "redirected" else (f" ({e['status']})" if outcome == "broken" else "")
+        moved = f" -> {e['final_url']}" if outcome == "redirected" else (f" ({e['status']})" if outcome in ("broken", "sign-in") else "")
         lines.append(f"  {e['citations']:>3}  {outcome:<10} {e['url']}{moved}")
     lines.append("\nBy version of the site:")
     for section, c in data["sections"].items():
-        extra = ", ".join(f"{k} {c[k]}" for k in ("ok", "redirected", "broken") if c.get(k))
+        extra = ", ".join(f"{k} {c[k]}" for k in ("ok", "redirected", "broken", "sign-in") if c.get(k))
         lines.append(f"  {c['citations']:>3}  {section}{'  (' + extra + ')' if extra else ''}")
     moved = sum(c.get("redirected", 0) + c.get("broken", 0) for c in data["sections"].values())
     total = sum(c["citations"] for c in data["sections"].values())
-    if moved * 2 >= total and moved:
+    if moved * 2 >= total and moved >= MIN_MOVED:
         lines.append(f"\n{moved} of {total} citations reach old or broken URLs: the engines read an older version of "
                      "the site. Redirect each broken URL to its closest live page and make sure the search indexes "
                      "know the current URLs before writing new pages.")

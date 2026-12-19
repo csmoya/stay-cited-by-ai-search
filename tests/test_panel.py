@@ -115,6 +115,8 @@ class PageTypes(unittest.TestCase):
             "https://preview.example.com/pricing": "pricing",
             "https://notreddit.com/pricing": "pricing",
             "https://notes-review.example/x": "review-site",
+            "https://wwwhatsnew.com/2026/07/30/como-cambiar-chatgpt-claude": "article",
+            "https://pasqualepillitteri.it/es/news/964/obsidian": "article",
             "https://acme.io/vs/zeta": "comparison",
             "https://acme.io/pricing": "pricing",
             "https://acme.io/": "home",

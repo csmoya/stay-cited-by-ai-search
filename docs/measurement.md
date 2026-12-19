@@ -73,7 +73,7 @@ python3 -m geo_harness panel cited example/panel-sample.csv --config example/geo
 
 It counts every URL of yours that the answers cite (`site.url` and `panel.own_domains`, subdomains included), once
 per answer, grouped by host and language prefix. With `--live` it fetches each one with GET and says whether it
-answers, redirects to another address or fails. When half or more of your citations reach old or broken URLs, the
+answers, redirects to another address, fails, or asks for a login (401 or 403, as an MCP endpoint does: it exists, it is not a page to fix). When half or more of your citations, and at least three, reach old or broken URLs, the
 engines are reading an older version of the site: redirect each broken URL to its closest live page and get the
 current URLs indexed before writing new pages. Without `--live` nothing is fetched.
 
@@ -91,7 +91,7 @@ mode (no CLAUDE.md of yours or the project's, no skills, plugins, hooks or MCP s
 saved session. As a second guard it refuses to start when a CLAUDE.md sits in a folder above the temporary one;
 point `TMPDIR` somewhere else. A run that takes over 10 minutes is reported as failed and its row stays pending. Each answer is saved word for word next to the CSV
 (`<csv>-answers/`), and the row gets its sources, cites (any URL on your domains) and mentions (the brand or one of
-`panel.aliases` as a whole word). `notes` says the row was filled automatically: read the answer before trusting
+`panel.aliases` as a whole word). When the prompt itself names the brand (brand questions), mentions stay blank: the answer repeats the name even when it says it found nothing. `notes` says the row was filled automatically: read the answer before trusting
 mentions, because a brand named in a warning counts as named. `lost_reason`, `accuracy` and `wrong_claim` stay for
 you. `--jobs` asks several at the same time (4 by default; each answer takes about a minute), `--limit` asks only the first rows, `--model` picks the model, `--out` writes elsewhere. ChatGPT, Gemini and
 the rest are still filled by hand.

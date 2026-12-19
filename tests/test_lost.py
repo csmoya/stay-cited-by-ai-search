@@ -166,6 +166,17 @@ class Cited(unittest.TestCase):
         self.assertEqual(panel.domain("https://user@WWW.Example.com:8080/x#y"), "example.com")
         self.assertEqual(panel.domain("example.com/path"), "example.com")
 
+    def test_a_login_is_not_broken_and_one_dead_link_is_not_an_old_site(self):
+        rows = [row(sources="https://app.example.com/mcp;https://example.com/old")]
+        routes = {"https://app.example.com/mcp": (401, "https://app.example.com/mcp"),
+                  "https://example.com/old": (404, "https://example.com/old")}
+        data = panel.cited_own(rows, self.OWN, lambda u: routes[u])
+        self.assertEqual({e["url"]: e["outcome"] for e in data["urls"]},
+                         {"https://app.example.com/mcp": "sign-in", "https://example.com/old": "broken"})
+        text = panel.format_cited(data)
+        self.assertIn("sign-in    https://app.example.com/mcp (401)", text)
+        self.assertNotIn("older version", text)
+
     def test_without_resolve_it_only_counts(self):
         data = panel.cited_own([row(sources="https://example.com/a")], self.OWN)
         self.assertNotIn("outcome", data["urls"][0])

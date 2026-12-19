@@ -105,8 +105,14 @@ def collect(rows: List[dict], brand_names: Iterable[str], own: Iterable[str], an
             urls = urls_in(text)
             r["sources"] = ";".join(urls)
             r["cites"] = "1" if any(domain(u) == o or domain(u).endswith("." + o) for u in urls for o in own) else "0"
-            r["mentions"] = "1" if names_brand(text, names) else "0"
-            note = f"auto: claude {model}, answer in {path.name}; check mentions"
+            if names_brand(r["prompt"], names):
+                # The question names the brand, so the answer repeats it even when it says it found nothing
+                # ("I couldn't find anything called X"). Only a reader can tell.
+                r["mentions"] = ""
+                note = f"auto: claude {model}, answer in {path.name}; the prompt names the brand: read it for mentions"
+            else:
+                r["mentions"] = "1" if names_brand(text, names) else "0"
+                note = f"auto: claude {model}, answer in {path.name}; check mentions"
             r["notes"] = f"{r['notes']} · {note}" if r.get("notes") else note
             return cost, None
 

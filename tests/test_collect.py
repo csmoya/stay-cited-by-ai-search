@@ -66,6 +66,12 @@ class Collect(unittest.TestCase):
         self.assertEqual((self.answers / "2026-12-01-1-base-1.md").read_text(), fake.calls and
                          "Acme Notes. Sources: https://docs.example.com/a https://rival.io/")
 
+    def test_a_prompt_that_names_the_brand_leaves_mentions_to_a_reader(self):
+        rows = [dict(row(), prompt="What is Acme Notes?")]
+        self.run_collect(rows, Fake({"result": "I couldn't find anything called Acme Notes. https://x.example/"}))
+        self.assertEqual((rows[0]["mentions"], rows[0]["cites"]), ("", "0"))
+        self.assertIn("the prompt names the brand", rows[0]["notes"])
+
     def test_each_run_is_clean_and_web_only(self):
         fake = Fake({"result": "x"})
         self.run_collect([row()], fake, model="opus", max_usd=0.2)
