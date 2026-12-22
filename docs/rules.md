@@ -72,7 +72,7 @@ They stop a deploy that would ship less site than is already live.
 
 | Id | Default | What it checks | Why | Source |
 |---|---|---|---|---|
-| G1 | block | The sitemap lists exactly the indexable pages on disk: nothing missing, nothing extra, no noindex page. A page whose canonical is another page may be left out | A sitemap generated from a different tree than the one deployed is the first symptom of a bad build | |
+| G1 | block | The sitemap lists exactly the indexable pages on disk: nothing missing, nothing extra, no noindex page. A page whose canonical is another page may be left out. A sitemap entry `/a` also counts as on disk when `a.html` exists, the way Cloudflare Pages, Netlify and Vercel serve it | A sitemap generated from a different tree than the one deployed is the first symptom of a bad build | |
 | G2 | block | No page in the sitemap carries `noindex` | Asking a crawler to index a page that says "do not index me" wastes the crawl and hides the mistake | |
 | G3 | block | Each previously indexable inventory path still exists and remains indexable. Both `none` and `noindex` remove indexability. | A deploy from a stale branch can replace a large site with a small one. A CDN keeps serving the old pages from cache for days, so nobody notices until they drop out of the index. Save `inventory` after every good deploy and point `inventory` at it (a file or a URL) | |
 
