@@ -14,6 +14,7 @@ from ..core import Context, Issue, advisory, summarize
 from ..extract import types_of, words
 from ..site import Page
 from ..urls import site_path
+from .titles import normalize
 
 _FIRST_SENTENCE = re.compile(r"(?<=[.!?…])\s+(?=[A-Z0-9ÁÉÍÓÚÑ¿¡«\"“])")
 
@@ -217,18 +218,28 @@ def honest_dates(ctx: Context) -> List[Issue]:
 
 
 # R13 -----------------------------------------------------------------------------------------------
-def inbound_counts(ctx: Context, targets) -> Dict[str, set]:
-    """{target: set of source pages} counting only prose links from other guides and articles."""
+def prose_sources(ctx: Context) -> Dict[str, Page]:
+    """The pages whose links count: guides and articles, minus `exclude_sources`."""
     excluded = tuple(ctx.params("R13")["exclude_sources"])
-    counts = {t: set() for t in targets}
-    for source, page in ctx.site.indexable.items():
-        if source.startswith(excluded) or not _has_prose(ctx, source, page):
-            continue
-        for href in set(page.data.prose_links):
+    return {u: p for u, p in ctx.site.indexable.items() if not u.startswith(excluded) and _has_prose(ctx, u, p)}
+
+
+def inbound_anchors(ctx: Context, targets) -> Dict[str, Dict[str, List[str]]]:
+    """{target: {source page: texts of its prose links to it}}, from other guides and articles only."""
+    found: Dict[str, Dict[str, List[str]]] = {t: {} for t in targets}
+    for source, page in prose_sources(ctx).items():
+        for href, text in page.data.prose_anchors:
             target = ctx.config.site_path(href, source)
-            if target in counts and target != source:
-                counts[target].add(source)
-    return counts
+            if target in found and target != source:
+                found[target].setdefault(source, []).append(text)
+    return found
+
+
+def is_generic(ctx: Context, text: str) -> bool:
+    """A link text that says nothing about the page it leads to: empty, or one of `generic_anchors`."""
+    def plain(s):
+        return " ".join(re.findall(r"\w+", normalize(s)))
+    return plain(text) in {"", *map(plain, ctx.params("R13")["generic_anchors"])}
 
 
 def _has_prose(ctx: Context, url: str, page: Page) -> bool:
@@ -238,12 +249,18 @@ def _has_prose(ctx: Context, url: str, page: Page) -> bool:
 
 def inbound_links(ctx: Context) -> List[Issue]:
     """Each guide receives at least `min_inbound` links from the prose of other pages (menus, footers and
-    related-links blocks do not count)."""
+    related-links blocks do not count). A guide whose links all say "this guide" or "here" only warns."""
     minimum = ctx.params("R13")["min_inbound"]
     targets = ctx.new_paths or [u for u in ctx.site.indexable if ctx.config.is_guide(u)]
-    counts = inbound_counts(ctx, targets)
-    bad = [f"{u} gets {len(s)} prose link(s), minimum {minimum}" for u, s in counts.items() if len(s) < minimum]
-    return summarize(bad)
+    found = inbound_anchors(ctx, targets)
+    bad = [f"{u} gets {len(s)} prose link(s), minimum {minimum}" for u, s in found.items() if len(s) < minimum]
+    vague = []
+    for u, sources in found.items():
+        texts = [t for ts in sources.values() for t in ts]
+        if texts and all(is_generic(ctx, t) for t in texts):
+            shown = ", ".join(f"'{t}'" for t in sorted(set(texts)))
+            vague.append(f"{u}: no link to it says what it is about ({shown})")
+    return summarize(bad) + [advisory(i.message) for i in summarize(vague)]
 
 
 # R14 -----------------------------------------------------------------------------------------------

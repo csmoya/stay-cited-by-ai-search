@@ -15,6 +15,7 @@ VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "met
         "param", "source", "track", "wbr"}
 HIDDEN = {"script", "style", "svg", "noscript", "template"}
 CHROME = {"nav", "header", "footer", "aside"}
+HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 ROBOTS_NAMES = {"robots", "googlebot"}
 _HIDDEN_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
 
@@ -37,10 +38,15 @@ class PageData:
     text: str = ""
     content_text: str = ""  # visible text without menus, header, footer and asides
     prose_text: str = ""
-    prose_links: List[str] = field(default_factory=list)
+    prose_anchors: List[Tuple[str, str]] = field(default_factory=list)  # (href, text) of each prose link
+    prose_blocks: List[str] = field(default_factory=list)  # each <p> and <li> without its headings, with a line break where a link was
     byline_links: List[str] = field(default_factory=list)  # prose links plus the header and asides of the content
     anchors: List[Tuple[str, str]] = field(default_factory=list)
     first_paragraph: Optional[Tuple[str, str]] = None  # (class attribute, text) of the first <p> after the h1
+
+    @property
+    def prose_links(self) -> List[str]:
+        return [href for href, _ in self.prose_anchors]
 
     @property
     def robots_directives(self) -> str:
@@ -73,8 +79,11 @@ class _Extractor(HTMLParser):
         self._text, self._title, self._h1 = [], [], None
         self._content = []
         self._article_text, self._main_text = [], []
-        self._article_links, self._main_links = [], []
         self._article_bylines, self._main_bylines = [], []
+        self._article_anchors, self._main_anchors = [], []  # (href, [text])
+        self._article_blocks, self._main_blocks = [], []    # [text]
+        self._link = None  # text of the open prose link
+        self._blocks = []  # (tag, [text]) of the open <p> and <li>, innermost last
         self._saw_article = False
         self._jsonld = None
         self._h1_done = False
@@ -91,6 +100,8 @@ class _Extractor(HTMLParser):
     def handle_starttag(self, tag, attrs):
         a = {k.lower(): (v or "") for k, v in attrs}
         self._collect_attributes(tag, a)
+        if tag == "br" and self._blocks:
+            self._blocks[-1][1].append(" ")
         if tag in VOID:
             return
         if self._para is not None and tag == "p":
@@ -119,6 +130,13 @@ class _Extractor(HTMLParser):
                 and not self._any("hidden"):
             self._para = (a.get("class", ""), [])
         self.stack.append(frame)
+        if tag in ("p", "li") and not self._any("hidden") and not self._any("chrome"):
+            parts = []
+            self._blocks.append((tag, parts))
+            if self._any("article"):
+                self._article_blocks.append(parts)
+            if self._any("main"):
+                self._main_blocks.append(parts)
 
     def _collect_attributes(self, tag, a):
         if tag in ("span", "div", "section") and "data-nosnippet" in a:
@@ -137,6 +155,8 @@ class _Extractor(HTMLParser):
             self.d.images_without_alt += 1
         elif tag == "img" and self._h1 is not None:
             self._h1.append(a["alt"])  # a logo with alt text is a valid h1
+        elif tag == "img" and self._link is not None:
+            self._link.append(a["alt"])  # the alt of a linked image is its anchor text
         elif tag == "a" and a.get("href"):
             href = a["href"]
             self.d.anchors.append((href, a.get("rel", "").lower()))
@@ -146,10 +166,13 @@ class _Extractor(HTMLParser):
                 if self._any("main"):
                     self._main_bylines.append(href)
             if not self._any("hidden") and not self._any("chrome"):
+                self._link = []
+                if self._blocks:
+                    self._blocks[-1][1].append("\n")
                 if self._any("article"):
-                    self._article_links.append(href)
+                    self._article_anchors.append((href, self._link))
                 if self._any("main"):
-                    self._main_links.append(href)
+                    self._main_anchors.append((href, self._link))
 
     def handle_endtag(self, tag):
         if tag in VOID or not self._in(tag):
@@ -172,6 +195,10 @@ class _Extractor(HTMLParser):
             self._h1_done = True
         elif tag == "p" and self._para is not None:
             self._finish_paragraph()
+        if tag == "a":
+            self._link = None
+        elif self._blocks and self._blocks[-1][0] == tag:
+            self._blocks.pop()
 
     def _finish_paragraph(self):
         cls, parts = self._para
@@ -195,6 +222,10 @@ class _Extractor(HTMLParser):
         if self._para is not None:
             self._para[1].append(data)
         if not self._any("chrome"):
+            if self._link is not None:
+                self._link.append(data)
+            elif self._blocks and not any(f.tag in HEADINGS for f in self.stack):
+                self._blocks[-1][1].append(re.sub(r"\s+", " ", data))
             if self._any("article"):
                 self._article_text.append(data)
             if self._any("main"):
@@ -215,7 +246,10 @@ class _Extractor(HTMLParser):
         self.d.content_text = _squash(" ".join(self._content))
         prose = self._article_text if self._saw_article else self._main_text
         self.d.prose_text = _squash(" ".join(prose))
-        self.d.prose_links = self._article_links if self._saw_article else self._main_links
+        anchors = self._article_anchors if self._saw_article else self._main_anchors
+        self.d.prose_anchors = [(href, _squash("".join(text))) for href, text in anchors]
+        blocks = self._article_blocks if self._saw_article else self._main_blocks
+        self.d.prose_blocks = [b for b in ("".join(parts).strip() for parts in blocks) if b]
         self.d.byline_links = self._article_bylines if self._saw_article else self._main_bylines
         return self.d
 

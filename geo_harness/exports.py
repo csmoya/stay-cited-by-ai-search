@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import io
 import math
+import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -20,6 +22,27 @@ _HEADERS = {
     "ctr": ("ctr", "avg. ctr"),
 }
 _NAMES = {alias: key for key, names in _HEADERS.items() for alias in names}
+
+
+def export_text(path, *sheets: str) -> str:
+    """The text of a CSV, or of the first sheet whose name starts with one of `sheets` in the zip Search Console exports."""
+    path = Path(path)
+    if path.suffix != ".zip":
+        return path.read_bytes().decode("utf-8-sig")
+    with zipfile.ZipFile(path) as z:
+        name = next((n for n in z.namelist() if n.lower().startswith(sheets)), None)
+        if name is None:
+            raise ValueError(f"{path} has no {sheets[0].capitalize()}.csv")
+        return z.read(name).decode("utf-8-sig")
+
+
+def _merge(a: dict, b: dict) -> dict:
+    """Two URLs of one page (http and https, say): counts add up, position is weighted by impressions."""
+    out = {k: a[k] + b[k] for k in ("clicks", "impressions")}
+    if "position" in a:
+        seen = out["impressions"]
+        out["position"] = sum(r["position"] * (r["impressions"] if seen else 0.5) for r in (a, b)) / (seen or 1)
+    return out
 
 
 def _day(value: str) -> str:
@@ -51,8 +74,8 @@ def read_metrics(path, grain: str, site_url: str = "") -> dict:
     """Return records keyed by normalized page or day. Ignore the rounded CTR column."""
     dimension = "page" if grain == "pages" else "date"
     metrics = ("citations", "cited_pages") if grain == "bing-ai" else ("clicks", "impressions")
-    records = {}
-    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+    records, raw_keys = {}, set()
+    with io.StringIO(export_text(path, "pages", "páginas", "paginas"), newline="") as stream:
         reader = csv.reader(stream, strict=True)
         headers = [_NAMES.get(s.strip().lower()) for s in next(reader, [])]
         fields = set(headers)
@@ -71,15 +94,17 @@ def read_metrics(path, grain: str, site_url: str = "") -> dict:
                     raise ValueError("wrong number of columns")
                 row = dict(zip(headers, (v.strip() for v in raw)))
                 key = _page(row["page"], site_url) if dimension == "page" else _day(row["date"])
-                if key in records:
+                # http and https of one URL are two rows in a real export; a page written twice by hand is a mistake
+                if row[dimension] in raw_keys or (key in records and not row[dimension].startswith("http")):
                     raise ValueError(f"duplicate {dimension} {key!r}")
+                raw_keys.add(row[dimension])
                 record = {m: _count(row[m], m) for m in metrics}
                 if "position" in row:
                     position = float(row["position"].replace(",", "."))
                     if not math.isfinite(position) or position < 0:
                         raise ValueError("invalid position")
                     record["position"] = position
-                records[key] = record
+                records[key] = _merge(records[key], record) if key in records else record
             except ValueError as exc:
                 raise ValueError(f"{path}:{reader.line_num}: {exc}") from exc
     if not records:

@@ -52,7 +52,7 @@ Relative paths inside the file are resolved from the file's own directory.
 | R9 | `data_nosnippet` (`"review"`): `"block"` makes a `data-nosnippet` section a blocking issue instead of a review |
 | R10 | `min_words` (`100`) |
 | R11 | `min_author_words` (`30`): what the author page must say, menus excluded |
-| R13 | `min_inbound` (`2`), `exclude_sources` (`[]`): path prefixes whose links do not count (changelogs, news) |
+| R13 | `min_inbound` (`2`), `exclude_sources` (`[]`): path prefixes whose links do not count (changelogs, news), `generic_anchors` (English and Spanish defaults): link texts that say nothing about their page. Your list replaces the default |
 | R14 | `max_first_sentence_words` (`35`), `answer_class` (`null`), `filler_openers` (`welcome`, `in this guide`, `in this article`, `in this post`) |
 | R15 | `min_sameas` (`2`, blocks), `target_sameas` (`4`, advisory) |
 | R18 | `ignore` (`["/cdn-cgi/"]`): path prefixes that are not in the folder on purpose (an app, a proxy) |

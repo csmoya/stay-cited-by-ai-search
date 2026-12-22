@@ -9,6 +9,7 @@ Zero-dependency Python checks that keep a static site quoted by AI search. `READ
 2. Show the plan to the person. They choose the moves; write `"approved": true` only on the ones they name.
 3. Prepare the approved moves: drafts, edits, the text of a listing. Before editing a page of the site, run
    `refresh check SITE PAGE`: a frozen page is part of an experiment.
+   For internal links, `links SITE pages.csv` proposes sentences. Show them, and add only the ones the person picks.
 4. Run `check SITE` on the folder about to be published. If it says BLOCKED, fix it. Do not lower a rule's level to
    get past it.
 5. When a move is live, write its date in `"done"`. Never write a date for something that is not live.

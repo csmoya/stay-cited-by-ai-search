@@ -89,6 +89,17 @@ def cmd_queries(args) -> int:
     return 0
 
 
+def cmd_links(args) -> int:
+    from . import internal_links
+    ctx = _context(args)
+    settings = ctx.config["refreshes"]
+    frozen = RefreshLog(ctx.config.path(settings["log"]), ctx.site, settings, ctx.today).frozen()
+    data = internal_links.suggest(ctx, read_export(args.export, ctx.config.site_url), frozen, args.near)
+    print(json.dumps(data, indent=2, ensure_ascii=False) if args.format == "json"
+          else internal_links.format_suggestions(data, args.near, args.top))
+    return 0
+
+
 def cmd_plan(args) -> int:
     from . import queries
     ctx = _context(args)
@@ -375,6 +386,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--near", type=int, default=15, help="position from which a better title can help")
     p.add_argument("--format", choices=("text", "json"), default="text")
     p.set_defaults(func=cmd_queries)
+
+    p = with_config(sub.add_parser("links", help="sentences that could link to the guides near page one"))
+    p.add_argument("site")
+    p.add_argument("export", help="Pages.csv or the zip Search Console exports")
+    p.add_argument("--near", type=int, default=20, help="last position that counts as near page one")
+    p.add_argument("--top", type=int, default=10, help="how many guides to print")
+    p.add_argument("--format", choices=("text", "json"), default="text")
+    p.add_argument("--today", help="pin the date (YYYY-MM-DD)")
+    p.set_defaults(func=cmd_links)
 
     p = with_config(sub.add_parser("plan", help="the few moves worth doing next, and whether the last ones worked"))
     p.add_argument("site")

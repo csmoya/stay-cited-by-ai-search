@@ -37,6 +37,7 @@ languages. This repo is the engine without the site: everything site-specific mo
 | Publish gates | G1-G3 | Sitemap equals the pages on disk, no noindex in the sitemap, **no inventoried page disappears or becomes noindex** |
 | Content | T1, T2, C1 | Titles that contain the query, no two guides competing for one search, sub-question coverage per topic |
 | Live | `bots`, `profiles` | Answer-engine bots get the same page a browser gets; external profiles name the brand and link back |
+| Internal links | `links` | Sentences already on your site that could link to the guides near page one, and links that say only "this guide" |
 | Planning | `plan` | At most five moves out of everything above, for a person to approve, and whether the last ones worked |
 | Measurement | `metrics`, `cohorts`, `panel`, `refresh` | An AI-answer panel with Wilson intervals, cited sources and the type of page cited (product, category, article...); content refreshes measured against a control group |
 
@@ -248,6 +249,11 @@ position 15 or better, the guide that should answer each (from `target_queries`,
 suggestion) and whether that title passes T1. Below position 15 a new title moves nothing, so those are listed
 apart.
 
+**Internal links.** `links SITE Pages.csv` (or the zip) takes the guides at position 4 to 20 and lists the sentences of
+your other guides that already use their words without linking them, plus the links to reword. It proposes and never
+edits. A phrase in another guide's target query is not offered, because linking it would make the two compete, and
+frozen pages say so. Expect to discard some: it matches words, and you judge whether the link helps the reader.
+
 **Refreshes.** `refresh register` records a page's word count before an edit and picks controls: pages in the same
 section with the closest baseline impressions, frozen while the experiment runs. `refresh close` classifies the edit
 as substantial or a touch-up by how much the word count changed. `refresh measure` reports the page's change in
@@ -273,6 +279,10 @@ Most of these are things that went wrong first.
   footers and the auto-generated "next guides" block, 33 of 79 guides had fewer than two. The guides already close to
   page one were the worst linked. Hence R13. It blocks new guides only, because forcing a retrofit of 33 old ones
   would have produced filler links, which defeats the point.
+- **Counting links was not enough.** Two guides close to page one passed R13 with two links each, and all four said
+  "this other guide" or "another one". R13 now warns when no link to a guide says what it is about. The first version of
+  `links` matched any two shared words and offered "the same" and "what happens" as link texts. It got useful when it
+  dropped the words every guide uses.
 - **Sitemaps drift quietly.** Six pages had a `lastmod` older than their `dateModified` after content edits that did
   not regenerate the sitemap. Nothing errors when that happens; the crawler just learns to ignore your `lastmod`.
   R12 requires them to be equal.
@@ -300,7 +310,7 @@ Most of these are things that went wrong first.
 
 ```text
 geo_harness/
-  cli.py              commands: check, plan, inventory, rules, bots, profiles, panel, queries, refresh, metrics, cohorts
+  cli.py              commands: check, plan, links, inventory, rules, bots, profiles, panel, queries, refresh, metrics, cohorts
   config.py           geo.json defaults, merge and validation
   extract.py          one-pass HTML extraction (stdlib HTMLParser)
   urls.py             one path per page, however its URL is written
@@ -313,6 +323,7 @@ geo_harness/
   panel.py            AI answer panel: template, Wilson intervals, sources, lost reasons, gap, authority gap, relevance
   plan.py             the few moves worth doing next, and what became of the last ones
   queries.py          Search Console queries near page one, matched to their guide's title
+  internal_links.py   sentences that could link to the guides near page one
   collect.py          panel rows answered by clean `claude -p` runs
   refreshes.py        refreshes measured against a control group
   exports.py          page and daily search exports

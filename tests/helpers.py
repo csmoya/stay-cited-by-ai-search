@@ -40,7 +40,7 @@ def article(published="2026-01-01", modified="2026-02-01", author=True):
 
 
 def guide(body_paragraphs, links=(), answer="Short answer here.", jsonld=None, title="Guide"):
-    links_html = " ".join(f'<a href="{h}">link</a>' for h in links)
+    links_html = " ".join(f'<a href="{h}">about {h}</a>' for h in links)
     body = (f'<article><h1>{title}</h1><p class="answer">{answer}</p>'
             f'<p>By <a href="/about/ada/">Ada Park</a>. {links_html} {body_paragraphs}</p></article>')
     return page(title=title, body=body, jsonld=[jsonld or article()], h1=None)

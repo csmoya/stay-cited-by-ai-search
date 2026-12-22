@@ -11,12 +11,11 @@ from __future__ import annotations
 
 import csv
 import io
-import zipfile
-from pathlib import Path
 from typing import Dict, List, Optional
 
 from .checks.titles import clean_title, content_words, judge_title
 from .core import Context
+from .exports import export_text
 
 NEAR = 15
 _QUERY = ("top queries", "query", "queries", "consultas principales", "consulta", "consultas")
@@ -24,16 +23,7 @@ _QUERY = ("top queries", "query", "queries", "consultas principales", "consulta"
 
 def read_queries(path) -> List[dict]:
     """Rows of query, clicks, impressions, position from the Queries CSV or the zip Search Console exports."""
-    path = Path(path)
-    if path.suffix == ".zip":
-        with zipfile.ZipFile(path) as z:
-            name = next((n for n in z.namelist() if n.lower().startswith(("queries", "consultas"))), None)
-            if name is None:
-                raise ValueError(f"{path} has no Queries.csv")
-            text = z.read(name).decode("utf-8-sig")
-    else:
-        text = path.read_text(encoding="utf-8-sig")
-    reader = csv.reader(io.StringIO(text))
+    reader = csv.reader(io.StringIO(export_text(path, "queries", "consultas"), newline=""))
     head = [h.strip().lower() for h in next(reader, [])]
     try:
         q = next(i for i, h in enumerate(head) if h in _QUERY)

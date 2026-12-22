@@ -100,6 +100,34 @@ them, and the plan says so when that happens. "Up" and "down" need Wilson interv
 repetitions of one question that almost never happens, and "no clear change" is then the honest answer. The untouched
 questions are a comparison, not a randomized control. Two moves aimed at the same questions cannot be told apart.
 
+## Which sentences could link to a guide near page one?
+
+```bash
+python3 -m geo_harness links example/site example/search-export.csv
+```
+
+```text
+Guides at position 4 to 20: 4. With something to link: 1.
+
+/guides/what-is-a-backlink-graph/  pos 9.8 · 150 impressions · 2 prose link(s)
+    from /guides/encrypt-your-notes/: Search and the [backlink graph] still work because the index is built locally after decryption and never leaves the device
+```
+
+The export is the Pages sheet of Search Console, or its whole zip. Guides go by impressions, and so do the pages that
+could link to them. The text shows three sentences per guide and `--top` guides; `--format json` has them all.
+
+- **Where the phrases come from.** The export does not say which query brings each page, so they come from the guide:
+  its `target_queries`, title, `h1` and address. Set `target_queries` to get better ones: those phrases are always
+  tried, while the others must be about that guide alone and have a word that most guides do not use.
+- **What is left out.** Pages that already link to the guide, the opening paragraph (the answer that gets quoted),
+  headings, menus, `exclude_sources` of R13 and guides in another language.
+- **`reword`** marks links whose text is in `generic_anchors`.
+- **`frozen`** marks a page that `refresh` is measuring. Leave it until that ends.
+
+There is no quota of links per page: add the ones that help the reader of that sentence. Search engines document that
+link text should describe its page. How much one more internal link moves a position is not documented, so compare
+positions some weeks later and expect other changes to be mixed in.
+
 ## Do the URLs the answers cite still work?
 
 ```bash
