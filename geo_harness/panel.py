@@ -59,6 +59,11 @@ def split_list(value: Optional[str]) -> List[str]:
     return [x.strip().lower() for x in (value or "").split(";") if x.strip()]
 
 
+def source_urls(r: dict) -> set:
+    """The URLs an answer cites, as written: split_list lowercases, and a path or a video id does not survive that."""
+    return {u.strip() for u in (r.get("sources") or "").split(";") if u.strip()}
+
+
 def domain(url: str) -> str:
     """Host of a URL or bare domain, lower case, without www., port, fragment or credentials."""
     u = url.strip().lower()
@@ -154,15 +159,25 @@ def summary(rows: List[dict], by_date=False) -> List[dict]:
             "brands": Counter(b for r in rs for b in split_list(r.get("brands"))).most_common(8),
             "accuracy": dict(Counter(r["accuracy"] for r in rs if r.get("accuracy"))),
             # Distinct questions, not answers: three repetitions of one cited prompt are one cited question.
-            "questions": len({_question(r) for r in rs if r.get("cites") in ("0", "1")} - {""}),
-            "cited_questions": len({_question(r) for r in rs if r.get("cites") == "1"} - {""}),
+            "questions": len({question(r) for r in rs if r.get("cites") in ("0", "1")} - {""}),
+            "cited_questions": len({question(r) for r in rs if r.get("cites") == "1"} - {""}),
         })
     return out
 
 
-def _question(r: dict) -> str:
+def question(r: dict) -> str:
     """Which question a row answers: its prompt_id, else its prompt text, else unknown ("")."""
     return (r.get("prompt_id") or r.get("prompt") or "").strip()
+
+
+def is_brand(r: dict) -> bool:
+    """A question that names the brand (variant brand, marca, marca-es...), not one a buyer would ask."""
+    return r.get("variant", "").split("-")[0] in ("brand", "marca")
+
+
+def is_lost(r: dict) -> bool:
+    """The answer does not pick the brand: it has a lost_reason or, when none was recorded, names it nowhere."""
+    return bool(r.get("lost_reason")) or r.get("mentions") == "0"
 
 
 def unique_observations(rows: List[dict], warn=None) -> List[dict]:
@@ -407,7 +422,7 @@ def format_summary(rows: List[dict], own_domains=()) -> str:
     return "\n".join(lines)
 
 
-def _own(url: str, domains) -> bool:
+def is_own(url: str, domains) -> bool:
     d = domain(url)
     return any(d == o or d.endswith("." + o) for o in domains)
 
@@ -424,8 +439,7 @@ def lost_gap(rows: List[dict], own: Iterable[str]) -> dict:
     questions: Dict[str, dict] = {}
     pages: Dict[str, set] = {}
     for r in rows:
-        lost = bool(r.get("lost_reason")) or (not r.get("lost_reason") and r.get("mentions") == "0")
-        if not lost or r.get("variant", "").split("-")[0] in ("brand", "marca"):
+        if not is_lost(r) or is_brand(r):
             continue
         pid = r.get("prompt_id") or r.get("prompt", "")
         q = questions.setdefault(pid, {"prompt_id": pid, "prompt": r.get("prompt", ""), "market": r.get("market", ""),
@@ -433,11 +447,11 @@ def lost_gap(rows: List[dict], own: Iterable[str]) -> dict:
         q["answers"] += 1
         if r.get("lost_reason"):
             q["reasons"][r["lost_reason"]] += 1
-        urls = {u.strip() for u in (r.get("sources") or "").split(";") if u.strip()}
+        urls = source_urls(r)
         if not urls:
             q["no_sources"] += 1  # answered from memory: one new page will not move it soon
         for u in urls:
-            if _own(u, own):
+            if is_own(u, own):
                 continue
             q["pages"].setdefault(u, page_type(u))
             pages.setdefault(u, set()).add(pid)
@@ -485,8 +499,8 @@ def cited_own(rows: List[dict], own: Iterable[str], resolve=None) -> dict:
     own = {domain(d) for d in own}
     counts: Counter = Counter()
     for r in rows:
-        for u in {u.strip() for u in (r.get("sources") or "").split(";") if u.strip()}:
-            if _own(u, own):
+        for u in source_urls(r):
+            if is_own(u, own):
                 counts[u] += 1
     urls = []
     for u, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):  # most cited first, then by URL

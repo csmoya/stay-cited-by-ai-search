@@ -65,6 +65,41 @@ nothing are counted apart, because an answer from memory will not move soon with
 The type is read from the URL only: forum, video, reference, review-site, directory (MCP and extension listings, package registries), code, paper, listicle, comparison, product,
 collection, pricing, article, home or page. Open the page before acting on it.
 
+## From the measurements to a weekly plan
+
+```bash
+python3 -m geo_harness plan example/site example/panel-sample.csv --save plan-1.json
+# a person sets "approved": true, and later "done": "2026-12-15", in plan-1.json
+python3 -m geo_harness plan example/site week-1.csv week-6.csv --previous plan-1.json --save plan-2.json
+```
+
+`--queries EXPORT` adds title moves from a Search Console export. `--save` never writes over a file, because that file
+holds your approvals. Pass every CSV of the series and every earlier plan that still has open moves. Put the CSVs
+before the options.
+
+| Kind | Where it comes from | Where it is fixed |
+|---|---|---|
+| `site` | Anything `check` blocks, as one move | Your site |
+| `brand` | Brand questions that miss the brand or confuse it, and each `wrong_claim` | Your site, or the source of the claim |
+| `page` | `open`, `cited-not-picked` and `named-not-picked`, on the `expected_page` or the page the answers cite | Your site |
+| `elsewhere` | `absent`: the pages those answers read, grouped by type | Other people's pages |
+| `title` | Queries near page one whose title fails T1, from `refreshes.min_impressions` up | Your site |
+
+The best move of each kind goes before the second of any, and within a kind the one that touches more questions goes
+first. That order is a convention, not an estimate of impact. Only the latest answers of each question, engine and
+variant count. Competitors' product, pricing and home pages, papers and pages of unknown type propose nothing:
+`panel gap` lists them.
+
+Held, with the reason: a page frozen by `refresh`, a move approved and not done, and any move done less than 30 days
+ago or on the same page as one.
+
+A done move is judged on its own questions, in the engines and variants observed both before and after. An answer is
+won when the brand is mentioned and has no `lost_reason`; for brand questions, when `accuracy` is `correct` and there is
+no `wrong_claim`. So label the new answers first: rows from `panel collect` have no `lost_reason` until someone reads
+them, and the plan says so when that happens. "Up" and "down" need Wilson intervals that do not overlap. With three
+repetitions of one question that almost never happens, and "no clear change" is then the honest answer. The untouched
+questions are a comparison, not a randomized control. Two moves aimed at the same questions cannot be told apart.
+
 ## Do the URLs the answers cite still work?
 
 ```bash

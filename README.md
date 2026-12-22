@@ -37,10 +37,40 @@ languages. This repo is the engine without the site: everything site-specific mo
 | Publish gates | G1-G3 | Sitemap equals the pages on disk, no noindex in the sitemap, **no inventoried page disappears or becomes noindex** |
 | Content | T1, T2, C1 | Titles that contain the query, no two guides competing for one search, sub-question coverage per topic |
 | Live | `bots`, `profiles` | Answer-engine bots get the same page a browser gets; external profiles name the brand and link back |
+| Planning | `plan` | At most five moves out of everything above, for a person to approve, and whether the last ones worked |
 | Measurement | `metrics`, `cohorts`, `panel`, `refresh` | An AI-answer panel with Wilson intervals, cited sources and the type of page cited (product, category, article...); content refreshes measured against a control group |
 
 Each rule, its default level, its reason and its source (Google's documentation where there is one) is in
 [`docs/rules.md`](docs/rules.md). The config schema is in [`docs/config.md`](docs/config.md).
+
+## What should I do this week?
+
+Every command above prints its own list. `plan` joins them into at most five moves, each with its evidence and the
+questions it is meant to win, and separates what you can fix on your site from what depends on other people.
+
+```bash
+python3 -m geo_harness plan example/site example/panel-sample.csv --today 2026-12-22
+```
+
+```text
+On your site:
+  3. Make the case on the page: who it is for, price, comparison, proof
+       /guides/export-notes-to-markdown/
+     why: 5 answer(s): cited-not-picked
+     to win: 3 question(s), e.g. Best note-taking app that stores notes as Markdown files
+
+Elsewhere (it depends on other people):
+  4. Get listed and reviewed on the review sites these answers read
+       https://notes-review.example/best-markdown-apps
+     why: 10 of 16 answers without the brand read one (1 page(s), the most repeated first)
+     to win: 4 question(s), e.g. Best note-taking app that stores notes as Markdown files
+```
+
+It proposes and a person approves. `--save` writes the plan as JSON, where you mark each move `approved` and, once it
+is live, `done` with its date. Give that file back with `--previous` and the next plan starts with what happened: the
+same questions before and after, next to the questions nobody worked on. If those rose too, the engines changed, not
+your page. It gives no verdict before day 30, and it holds any page frozen by a `refresh` experiment.
+[`AGENTS.md`](AGENTS.md) says what an agent may do alone and what waits for a person.
 
 ## Which page did the AI cite?
 
@@ -270,7 +300,7 @@ Most of these are things that went wrong first.
 
 ```text
 geo_harness/
-  cli.py              commands: check, inventory, rules, bots, profiles, panel, queries, refresh, metrics, cohorts
+  cli.py              commands: check, plan, inventory, rules, bots, profiles, panel, queries, refresh, metrics, cohorts
   config.py           geo.json defaults, merge and validation
   extract.py          one-pass HTML extraction (stdlib HTMLParser)
   urls.py             one path per page, however its URL is written
@@ -281,6 +311,7 @@ geo_harness/
                       titles (T1), cannibalization (T2), coverage (C1)
   live/               http (the only network code), bots, profiles
   panel.py            AI answer panel: template, Wilson intervals, sources, lost reasons, gap, authority gap, relevance
+  plan.py             the few moves worth doing next, and what became of the last ones
   queries.py          Search Console queries near page one, matched to their guide's title
   collect.py          panel rows answered by clean `claude -p` runs
   refreshes.py        refreshes measured against a control group
@@ -288,6 +319,7 @@ geo_harness/
   cohorts.py          age-matched publication weeks
 tests/                unittest tests on temporary fixtures; the network is always mocked
 example/              Acme Notes: a fictional site, its geo.json and sample panel data
+AGENTS.md             what an agent may do alone, and what waits for a person
 docs/                 rules.md (every rule, level, reason, source) and config.md (the schema)
 ```
 

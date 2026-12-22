@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from . import __version__, collect, panel, report
+from . import __version__, collect, panel, plan, report
 from .config import Config, ConfigError, find_config, load
 from .cohorts import cohorts
 from .core import Context
@@ -89,6 +89,32 @@ def cmd_queries(args) -> int:
     return 0
 
 
+def cmd_plan(args) -> int:
+    from . import queries
+    ctx = _context(args)
+    config, settings = ctx.config, ctx.config["refreshes"]
+    rows = _answered([r for path in args.csv for r in panel.read_csv(path)], ("prompt_id", "repetition", "sources"))
+    if args.csv and not rows:
+        print("No answered rows (record mentions or cites as 0 or 1).")
+        return 1
+    searches = queries.read_queries(args.queries) if args.queries else []
+    data = plan.build(run(ctx), rows, config["panel"], panel.own_domains_of(config["panel"], config.site_url),
+                      config.site_path, config.brand, queries.review(ctx, searches), searches,
+                      [m for path in args.previous for m in plan.read_plan(path, ctx.today)],
+                      RefreshLog(config.path(settings["log"]), ctx.site, settings, ctx.today).frozen(),
+                      ctx.today, args.top, settings["min_impressions"])
+    text = json.dumps(data, indent=2, ensure_ascii=False)
+    if args.save:
+        try:
+            with open(args.save, "x", encoding="utf-8") as f:  # an old plan holds approvals: never write over it
+                f.write(text + "\n")
+        except FileExistsError:
+            print(f"{args.save} already exists: save each plan in its own file")
+            return 2
+    print(text if args.format == "json" else plan.format_plan(data))
+    return 0
+
+
 def cmd_rules(args) -> int:
     config = _config_for(args)
     for r in RULES:
@@ -145,6 +171,15 @@ def cmd_metrics(args) -> int:
     return 0
 
 
+def _answered(rows: List[dict], also=()) -> List[dict]:
+    """The answered rows of a panel series, once each. A missing column is an error, not a zero."""
+    rows = panel.unique_observations(rows, lambda m: print(m, file=sys.stderr))
+    required = {"date", "engine", "variant", "mentions", "cites", *also}
+    if rows and not required <= rows[0].keys():
+        raise ValueError(f"missing panel columns: {sorted(required - rows[0].keys())}")
+    return panel.answered(rows)
+
+
 def cmd_panel(args) -> int:
     config = _config_for(args, Path(args.site) if args.site else None)
     cfg = config["panel"]
@@ -174,13 +209,7 @@ def cmd_panel(args) -> int:
     if args.action == "collect":
         return _panel_collect(args, config, rows)
     if args.action in ("summary", "urls", "gap", "cited"):
-        rows = panel.unique_observations(rows, lambda m: print(m, file=sys.stderr))
-        required = {"date", "engine", "variant", "mentions", "cites"}
-        if args.action == "urls":
-            required.update(("prompt_id", "repetition", "sources"))
-        if rows and not required <= rows[0].keys():
-            raise ValueError(f"missing panel columns: {sorted(required - rows[0].keys())}")
-        rows = panel.answered(rows)
+        rows = _answered(rows, ("prompt_id", "repetition", "sources") if args.action == "urls" else ())
         if not rows:
             print("No answered rows (record mentions or cites as 0 or 1).")
             return 1
@@ -346,6 +375,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--near", type=int, default=15, help="position from which a better title can help")
     p.add_argument("--format", choices=("text", "json"), default="text")
     p.set_defaults(func=cmd_queries)
+
+    p = with_config(sub.add_parser("plan", help="the few moves worth doing next, and whether the last ones worked"))
+    p.add_argument("site")
+    p.add_argument("csv", nargs="*", help="every panel CSV of the series, old and new")
+    p.add_argument("--queries", metavar="EXPORT", help="Queries.csv or the zip Search Console exports")
+    p.add_argument("--previous", nargs="+", default=[], metavar="PLAN", help="saved plans, to see what became of their moves")
+    p.add_argument("--save", metavar="FILE", help="write the plan as JSON, for a person to approve")
+    p.add_argument("--top", type=int, default=5, help="how many moves to propose")
+    p.add_argument("--format", choices=("text", "json"), default="text")
+    p.add_argument("--today", help="pin the date (YYYY-MM-DD)")
+    p.set_defaults(func=cmd_plan)
 
     p = with_config(sub.add_parser("refresh", help="refreshes measured against a control group"))
     p.add_argument("action", choices=("register", "close", "check", "measure", "list"))

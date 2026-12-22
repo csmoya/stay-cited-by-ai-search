@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geo-harness"
-version = "0.3.0"
+version = "0.4.0"
 description = "Keep a static website quoted by AI search: checks that block a publish which would make pages unquotable, undated, unattributed or gone."
 readme = "README.md"
 license = {text = "MIT"}
