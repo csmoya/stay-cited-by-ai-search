@@ -42,6 +42,7 @@ class Rule:
     title: str
     check: CheckFn
     group: str
+    evidence: str  # one of rules.EVIDENCE
 
 
 def summarize(urls_with_reasons: List[str]) -> List[Issue]:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geo-harness"
-version = "0.5.0"
+version = "0.6.0"
 description = "Keep a static website quoted by AI search: checks that block a publish which would make pages unquotable, undated, unattributed or gone."
 readme = "README.md"
 license = {text = "MIT"}
@@ -16,6 +16,9 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Topic :: Internet :: WWW/HTTP :: Site Management",
 ]
+
+[project.urls]
+Homepage = "https://github.com/csmoya/stay-cited-by-ai-search"
 
 [project.scripts]
 geo-harness = "geo_harness.cli:main"

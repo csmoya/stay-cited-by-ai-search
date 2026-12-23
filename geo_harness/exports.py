@@ -113,9 +113,15 @@ def read_metrics(path, grain: str, site_url: str = "") -> dict:
 
 
 def metrics_report(path, grain, site_url=""):
-    rows = read_metrics(path, grain, site_url)
+    # Search Console's generative AI export has the columns of any Pages export and says nowhere that it is not one.
+    rows = read_metrics(path, "pages" if grain == "google-ai" else grain, site_url)
     result = {"grain": grain, "records": rows}
-    if grain != "pages":
+    if grain == "google-ai":
+        result.update(surface="Google generative AI features; already inside the general Search report: never add them",
+                      clicks=sum(r["clicks"] for r in rows.values()),
+                      impressions=sum(r["impressions"] for r in rows.values()),
+                      pages=len(rows))
+    elif grain != "pages":
         result.update(first_day=min(rows), last_day=max(rows), observed_days=len(rows))
         if grain == "bing-ai":
             result["citations"] = sum(r["citations"] for r in rows.values())

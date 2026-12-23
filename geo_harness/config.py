@@ -33,7 +33,7 @@ DEFAULT_RULES = {
                                 "esta otra guía", "otra más", "este artículo", "esta página"]},
     "R14": {"level": "warn", "max_first_sentence_words": 35, "answer_class": None,
             "filler_openers": ["welcome", "in this guide", "in this article", "in this post"]},
-    "R15": {"level": "block", "min_sameas": 2, "target_sameas": 4},
+    "R15": {"level": "warn", "min_sameas": 2, "target_sameas": 4},
     "R16": {"level": "block"},
     "R17": {"level": "block"},
     "R18": {"level": "block", "ignore": ["/cdn-cgi/"]},
@@ -52,7 +52,8 @@ DEFAULT_RULES = {
 
 # Rules that judge one page against a bar. With `check --new PATH` they look only at the new pages and block:
 # old pages below the bar are reported, new ones are not let in.
-NEW_PAGE_RULES = ("R13", "T1", "T2")
+# T1 is not one of them: engines understand synonyms, so a title without the literal words is a warning.
+NEW_PAGE_RULES = ("R13", "T2")
 
 DEFAULTS = {
     "site": {"url": "https://example.com", "brand": "", "confused_with": []},

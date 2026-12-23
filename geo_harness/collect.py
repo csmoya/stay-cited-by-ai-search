@@ -7,7 +7,8 @@ servers), no user settings and no saved session. As a second guard it refuses to
 folder above the temporary one.
 
 Only rows whose engine is `claude` and whose mentions and cites are both blank are asked. The answer is saved word
-for word; sources, mentions and cites are filled from it, and `notes` says they were filled automatically.
+for word; sources, mentions and cites are filled from it, and `notes` says they were filled automatically. The run's
+events fill what the engine did before answering: whether it searched, its queries and the URLs it got back.
 lost_reason, accuracy and wrong_claim stay for a person: telling a recommendation from a warning needs reading.
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ from .panel import domain
 
 URL = re.compile(r"https?://[^\s<>\"'`\]]+")
 DEFAULT_SUFFIX = "\n\nList the URLs of the pages you used."
+_RESULT_URL = re.compile(r'"url"\s*:\s*"(https?://[^"\\]+)"')
 Runner = Callable[[List[str], str], subprocess.CompletedProcess]
 
 
@@ -58,10 +60,48 @@ def names_brand(text: str, names: Iterable[str]) -> bool:
     return any(n and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I) for n in names)
 
 
+def _texts(content) -> List[str]:
+    """The text of a tool result, which is a string or a list of blocks."""
+    if isinstance(content, str):
+        return [content]
+    return [b["text"] for b in content or [] if isinstance(b, dict) and isinstance(b.get("text"), str)]
+
+
+def read_run(stdout: str) -> dict:
+    """The final result of a run, with `queries` and `retrieved` (URLs its searches returned or it opened) when the
+    output has events. They are None when it does not: one JSON object says nothing about searches. Events are
+    counted because `usage.server_tool_use` said 0 on runs that did search."""
+    events = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+    if not all(isinstance(e, dict) for e in events):
+        raise ValueError("not a list of events")
+    results = [e for e in events if e.get("type") == "result"] or (events if len(events) == 1 else [])
+    if not results:
+        raise ValueError("no result")
+    out = dict(results[-1], queries=None, retrieved=None)
+    if not any(e.get("type") == "assistant" for e in events):
+        return out
+    queries, retrieved, searches = [], [], set()
+    for e in events:
+        message = e.get("message")
+        blocks = message.get("content") if isinstance(message, dict) else None
+        for b in blocks if isinstance(blocks, list) else []:
+            tool, given = b.get("name"), b.get("input") or {}
+            if b.get("type") == "tool_use" and tool == "WebSearch" and given.get("query"):
+                queries.append(" ".join(given["query"].replace(";", ",").split()))
+                searches.add(b.get("id"))
+            elif b.get("type") == "tool_use" and tool == "WebFetch" and given.get("url"):
+                retrieved.append(given["url"])
+            elif b.get("type") == "tool_result" and b.get("tool_use_id") in searches:
+                for text in _texts(b.get("content")):
+                    retrieved += _RESULT_URL.findall(text)
+    out.update(queries=list(dict.fromkeys(queries)), retrieved=list(dict.fromkeys(retrieved)))
+    return out
+
+
 def command(model: str, max_usd: float) -> List[str]:
     # --safe-mode: no CLAUDE.md (user or project), skills, plugins, hooks or MCP servers; sign-in still works.
-    return ["claude", "-p", "--safe-mode", "--output-format", "json", "--model", model, "--tools", "WebSearch,WebFetch",
-            "--allowedTools", "WebSearch,WebFetch", "--strict-mcp-config", "--setting-sources", "project",
+    return ["claude", "-p", "--safe-mode", "--output-format", "stream-json", "--verbose", "--model", model,
+            "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch", "--strict-mcp-config", "--setting-sources", "project",
             "--no-session-persistence", "--max-budget-usd", str(max_usd)]
 
 
@@ -88,12 +128,15 @@ def collect(rows: List[dict], brand_names: Iterable[str], own: Iterable[str], an
         def ask(r: dict) -> Tuple[float, Optional[str]]:
             """(cost, failure). Fills the row on success; every run reads the same empty folder."""
             key = "-".join(r.get(k, "") or "x" for k in ("date", "prompt_id", "variant", "repetition"))
+            asked = "plain" if r.get("asked") == "plain" or not suffix.strip() else "sources"
+            if asked == "plain":
+                key += "-plain"
             try:
-                proc = run(command(model, max_usd) + [r["prompt"] + suffix], tmp)
+                proc = run(command(model, max_usd) + [r["prompt"] + (suffix if asked == "sources" else "")], tmp)
             except subprocess.TimeoutExpired:
                 return 0.0, f"{key}: no answer in 10 minutes"
             try:
-                out = json.loads(proc.stdout)
+                out = read_run(proc.stdout)
             except ValueError:
                 return 0.0, f"{key}: no JSON from claude ({(proc.stderr or '').strip()[:120]})"
             cost = float(out.get("total_cost_usd") or 0)
@@ -104,6 +147,10 @@ def collect(rows: List[dict], brand_names: Iterable[str], own: Iterable[str], an
             path.write_text(text, encoding="utf-8")
             urls = urls_in(text)
             r["sources"] = ";".join(urls)
+            r["asked"] = asked
+            if out["queries"] is not None:
+                r["searched"] = "1" if out["queries"] or out["retrieved"] else "0"
+                r["queries"], r["retrieved"] = ";".join(out["queries"]), ";".join(out["retrieved"])
             r["cites"] = "1" if any(domain(u) == o or domain(u).endswith("." + o) for u in urls for o in own) else "0"
             if names_brand(r["prompt"], names):
                 # The question names the brand, so the answer repeats it even when it says it found nothing

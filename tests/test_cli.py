@@ -21,6 +21,21 @@ def cli(*argv):
 
 
 class Example(unittest.TestCase):
+    def test_searches_against_the_site(self):
+        searches = str(EXAMPLE / "panel-searches.csv")
+        code, out = cli("panel", "fanout", searches, "--site", SITE)
+        self.assertEqual(code, 0)
+        self.assertIn("page: /guides/export-notes-to-markdown/", out)
+        self.assertEqual(cli("panel", "fanout", searches, "--config", str(EXAMPLE / "geo.json"))[0], 2)
+        out = cli("panel", "gap", searches, "--config", str(EXAMPLE / "geo.json"))[1]
+        self.assertRegex(out, r"2  no-search.*\n +2  not-retrieved.*\n +1  not-cited")
+
+    def test_backlinks_put_cited_sites_first(self):
+        code, out = cli("backlinks", str(EXAMPLE / "backlinks-quillpad.csv"), "--config", str(EXAMPLE / "geo.json"),
+                        "--panel", str(EXAMPLE / "panel-sample.csv"))
+        self.assertEqual(code, 0)
+        self.assertLess(out.index("https://notes-review.example"), out.index("https://forum.example.net"))
+
     def test_check_blocks_on_the_planted_failures(self):
         code, out = cli("check", SITE, "--format", "json", "--today", "2026-12-11")
         status = {r["id"]: r["status"] for r in json.loads(out)}
@@ -97,7 +112,8 @@ class Example(unittest.TestCase):
 
     def test_rules_lists_every_rule(self):
         code, out = cli("rules", "--config", str(EXAMPLE / "geo.json"))
-        self.assertEqual(len(out.strip().splitlines()), 29)
+        rules, evidence = out.strip().split("\n\n")
+        self.assertEqual((len(rules.splitlines()), len(evidence.splitlines())), (29, 4))
 
 
 if __name__ == "__main__":

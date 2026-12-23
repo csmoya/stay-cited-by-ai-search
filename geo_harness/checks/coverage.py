@@ -1,7 +1,8 @@
 """C1: does each priority topic answer the sub-questions an AI engine fans out to?
 
 AI search features split one question into several smaller searches (cost, privacy, how-to, limits,
-alternatives...) and pick sources per sub-question. A page built around a single query answers one of them.
+alternatives...) and pick sources per sub-question. Covering more of them has not been shown to earn more
+citations, so a gap is a reader's question without an answer, not a promise. `panel fanout` shows the real searches.
 This is coverage, not quality: it says where there is nothing, not whether what is there is good.
 
 Config: "coverage": {topic: {"pages": ["/guides/x/"], "subquestions": {name: ["regex", ...]}}}.

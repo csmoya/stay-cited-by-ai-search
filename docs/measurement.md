@@ -143,7 +143,7 @@ current URLs indexed before writing new pages. Without `--live` nothing is fetch
 ## Let Claude fill its own rows
 
 ```bash
-python3 -m geo_harness panel template --engines claude --repetitions 3 --config geo.json > panel.csv
+python3 -m geo_harness panel template --engines claude --asked sources,plain --config geo.json > panel.csv
 python3 -m geo_harness panel collect panel.csv --config geo.json --max-usd 0.5
 ```
 
@@ -158,6 +158,54 @@ point `TMPDIR` somewhere else. A run that takes over 10 minutes is reported as f
 mentions, because a brand named in a warning counts as named. `lost_reason`, `accuracy` and `wrong_claim` stay for
 you. `--jobs` asks several at the same time (4 by default; each answer takes about a minute), `--limit` asks only the first rows, `--model` picks the model, `--out` writes elsewhere. ChatGPT, Gemini and
 the rest are still filled by hand.
+
+## Ask in two ways, and never average them
+
+`panel collect` adds "List the URLs of the pages you used." to every prompt. That sentence changes the answer. On 23
+December 2026 I asked Claude Code 12 questions: with it, 36 of 36 answers searched the web; without it, 6 of 24. A
+panel that always asks for sources measures how you do when the engine searches, not how often it does.
+
+`--asked sources,plain` writes both kinds of row. `asked` is recorded in each one, and `summary` prints two reports.
+A blank `asked` counts as `sources`, because that is how `collect` asked before version 0.6.0. If you have a series
+running, leave it as it is and add the plain rows as a second one.
+
+## Where did the answer lose you?
+
+From 0.6.0 `panel collect` also fills `searched` (0 or 1), `queries` (what Claude typed into its search) and `retrieved`
+(the URLs it got back or opened). They come from the run's own events. With them, `panel gap` puts each lost answer in
+one of three places:
+
+| Stage | What happened | Where the work is |
+|---|---|---|
+| `no-search` | Answered from memory | Not on a page: nothing you publish this month changes that answer |
+| `not-retrieved` | Searched, and your site was not in the results | Indexing, title and focus, or being on the sites it did find, which are listed |
+| `not-cited` | Your page was in the results and was left out | The paragraph that answers that question |
+
+For other engines, fill the three columns by hand when the app shows its searches, and leave them blank when it does
+not. A blank is "unknown", never "did not search".
+
+## Do your title and paragraphs match the real searches?
+
+```bash
+python3 -m geo_harness panel fanout example/panel-searches.csv --site example/site
+```
+
+It groups the searches of each question by the words they share, counts in how many answers each group comes back, and
+holds the ones that repeat against your page: the most repeated one against the title, each one against its closest
+paragraph. The page is the `expected_page`, else the one the searches found, else a guess by title.
+
+It compares words, so it cannot see a synonym. Read the page before touching it. Engines word their searches
+differently almost every time, and Google counts pages made for each variation as scaled content abuse: change a title
+or a paragraph, never write a page or a section per search.
+
+## How many times to ask
+
+`panel template` asks each question 8 times. One study of four engines
+([preprint](https://arxiv.org/abs/2604.07585)) needed at least 7 runs for brands and 8 for sources. Not appearing in 3
+of 3 answers still fits appearing in more than half of them. With 12 questions and both ways of asking, that is 192
+answers, about 5.4 USD at December 2026 prices. `summary` says so when a question was asked fewer times, and compares
+the first date with the last one: up, down, or "no clear change" when the intervals overlap. Decide the number before
+you start, not after seeing the result.
 
 ## Write the questions per market
 
@@ -182,6 +230,7 @@ never rewrite a prompt once the series has started: a new wording is a new promp
 python3 -m geo_harness metrics pages example/search-export.csv
 python3 -m geo_harness metrics daily example/search-daily.csv
 python3 -m geo_harness metrics bing-ai example/bing-ai.csv
+python3 -m geo_harness metrics google-ai Performance-on-Search-Generative-AI-Features.zip
 ```
 
 Use comma-separated UTF-8 CSVs with headers. Output is JSON. Dates use YYYY-MM-DD or US month/day/year
@@ -191,6 +240,7 @@ with an optional 12-hour timestamp. Counts are integers without thousands separa
 |---|---|---|
 | pages | Page or Top pages, Clicks, Impressions | One row per URL, original keys retained |
 | daily | Date, Clicks, Impressions | Property totals for observed dates only |
+| google-ai | Page or Top pages, Clicks, Impressions | Search Console's generative AI export, with totals. Its file does not say it is one, so you have to |
 | bing-ai | Date, Citations, Cited Pages | Total citations and mean of daily cited page counts |
 
 Search exports also accept CTR, Avg. CTR and Position. Spanish headers include Páginas principales,
@@ -199,6 +249,18 @@ Duplicate keys fail, including local normalized paths in refresh inputs. Keep di
 Missing rows in either refresh window prevent comparison. Report dates, filters and search surfaces
 alongside the file. The CSV alone may omit them. Google AI features overlap the general search
 report. Adding them double counts. Bing daily cited pages cannot identify unique URLs across dates.
+
+## Who links to your competitors and not to you?
+
+```bash
+python3 -m geo_harness backlinks example/backlinks-quillpad.csv --panel example/panel-sample.csv --config example/geo.json
+```
+
+One export per competitor, and yours with `--own`. Bing Webmaster Tools gives them for any site, for free. The sites
+that AI answers cite go first, then the ones that link to most competitors. I have not seen a real export of Bing's
+report, and the guides disagree about its columns, so the reader accepts the names they give and prints the ones it
+found when none fits. The domain counts are a sample: use them for `panel authority` only if every site comes from the
+same tool on the same day.
 
 ## Compare publication weeks
 

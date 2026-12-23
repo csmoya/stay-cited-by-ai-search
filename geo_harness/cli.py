@@ -9,14 +9,14 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from . import __version__, collect, panel, plan, report
+from . import __version__, collect, fanout, panel, plan, report
 from .config import Config, ConfigError, find_config, load
 from .cohorts import cohorts
 from .core import Context
 from .exports import metrics_report
 from .live import bots, http, profiles
 from .refreshes import RefreshLog, read_export
-from .rules import RULES, run
+from .rules import EVIDENCE, RULES, run
 from .site import Site
 from .checks.pages import home_sameas
 from .checks.publishing import inventory_lines
@@ -129,7 +129,8 @@ def cmd_plan(args) -> int:
 def cmd_rules(args) -> int:
     config = _config_for(args)
     for r in RULES:
-        print(f"{r.id:<4} {config.level(r.id):<6} {r.group:<10} {r.title}")
+        print(f"{r.id:<4} {config.level(r.id):<6} {r.evidence:<12} {r.group:<10} {r.title}")
+    print("\n" + "\n".join(f"{k}: {v}" for k, v in EVIDENCE.items()))
     return 0
 
 
@@ -176,6 +177,21 @@ def cmd_cohorts(args) -> int:
     return 0
 
 
+def cmd_backlinks(args) -> int:
+    from . import backlinks
+    config = _config_for(args)
+    rivals = {Path(f).stem: backlinks.linking_domains(f) for f in args.rivals}
+    if len(rivals) < len(args.rivals):
+        raise ValueError("two competitor files have the same name: the name is what tells them apart")
+    mine = backlinks.linking_domains(args.own) if args.own else {}
+    answers = _answered([r for f in args.panel for r in panel.read_csv(f)]) if args.panel else []
+    rows = backlinks.gap(rivals, mine, panel.own_domains_of(config["panel"], config.site_url), answers)
+    counts = {**({"you": len(mine)} if args.own else {}), **{k: len(v) for k, v in rivals.items()}}
+    print(json.dumps({"linking_domains": counts, "gap": rows}, indent=2, ensure_ascii=False) if args.format == "json"
+          else backlinks.format_gap(rows, counts, args.top))
+    return 0
+
+
 def cmd_metrics(args) -> int:
     result = metrics_report(args.csv, args.grain)
     print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -196,15 +212,16 @@ def cmd_panel(args) -> int:
     cfg = config["panel"]
     if args.action == "template":
         engines = args.engines.split(",") if args.engines else cfg["engines"]
-        rows = panel.template(cfg, engines, args.repetitions, args.variants.split(","), _today(args))
+        rows = panel.template(cfg, engines, args.repetitions, args.variants.split(","), _today(args),
+                              args.asked.split(",") if args.asked else [""])
         w = csv.DictWriter(sys.stdout, fieldnames=panel.COLUMNS, lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
         return 0
     if not args.csv:
-        print("panel summary/urls/gap/cited/collect/authority/relevance need a CSV file")
+        print("panel summary/urls/gap/cited/fanout/collect/authority/relevance need a CSV file")
         return 2
-    if len(args.csv) > 1 and args.action not in ("summary", "urls", "gap", "cited"):
+    if len(args.csv) > 1 and args.action not in ("summary", "urls", "gap", "cited", "fanout"):
         print(f"panel {args.action} reads one CSV")
         return 2
     # Several CSVs are one series (one file per week): the summary spans their dates.
@@ -219,12 +236,18 @@ def cmd_panel(args) -> int:
         return 0
     if args.action == "collect":
         return _panel_collect(args, config, rows)
-    if args.action in ("summary", "urls", "gap", "cited"):
+    if args.action in ("summary", "urls", "gap", "cited", "fanout"):
         rows = _answered(rows, ("prompt_id", "repetition", "sources") if args.action == "urls" else ())
         if not rows:
             print("No answered rows (record mentions or cites as 0 or 1).")
             return 1
         own = panel.own_domains_of(cfg, config.site_url)
+        if args.action == "fanout":
+            if not args.site:
+                print("panel fanout needs --site: it compares the searches with your pages")
+                return 2
+            print(fanout.format_review(fanout.review(_context(args), rows)))
+            return 0
         if args.action == "gap":
             print(panel.format_gap(panel.lost_gap(rows, own)))
             return 0
@@ -330,7 +353,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = with_config(sub.add_parser("check", help="run every offline rule; exit 1 if anything blocks"))
     p.add_argument("site")
     p.add_argument("--only", help="comma-separated rule ids, e.g. R1,R9,G3")
-    p.add_argument("--new", nargs="*", metavar="PATH", help="pages about to be published: R13, T1 and T2 judge only these and block")
+    p.add_argument("--new", nargs="*", metavar="PATH", help="pages about to be published: R13, T1 and T2 judge only these, and R13 and T2 block")
     p.add_argument("--format", choices=("text", "md", "json"), default="text")
     p.add_argument("--md", metavar="FILE", help="also write the dashboard as Markdown")
     p.add_argument("--today", help="pin the date (YYYY-MM-DD)")
@@ -359,16 +382,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_cohorts)
 
     p = sub.add_parser("metrics", help="validate one search export and print JSON")
-    p.add_argument("grain", choices=("pages", "daily", "bing-ai"))
+    p.add_argument("grain", choices=("pages", "daily", "bing-ai", "google-ai"))
     p.add_argument("csv")
     p.set_defaults(func=cmd_metrics)
 
-    p = with_config(sub.add_parser("panel", help="AI answer panel: template, summary, urls, gap, cited, collect, authority, relevance"))
-    p.add_argument("--site", help="urls: check expected pages against the local build")
-    p.add_argument("action", choices=("template", "summary", "urls", "gap", "cited", "collect", "authority", "relevance"))
-    p.add_argument("csv", nargs="*", help="one CSV, or several of one series for summary, urls, gap and cited")
+    p = with_config(sub.add_parser("backlinks", help="sites that link to competitors and not to you, from link exports"))
+    p.add_argument("rivals", nargs="+", metavar="RIVAL.csv", help="one link export per competitor, named after it")
+    p.add_argument("--own", metavar="CSV", help="the same export for your site, to leave out who already links")
+    p.add_argument("--panel", nargs="+", default=[], metavar="CSV", help="panel CSVs: sites AI answers cite go first")
+    p.add_argument("--top", type=int, default=20)
+    p.add_argument("--format", choices=("text", "json"), default="text")
+    p.set_defaults(func=cmd_backlinks)
+
+    p = with_config(sub.add_parser("panel", help="AI answer panel: template, summary, urls, gap, cited, fanout, collect, authority, relevance"))
+    p.add_argument("--site", help="urls and fanout: compare with the pages of the local build")
+    p.add_argument("action", choices=("template", "summary", "urls", "gap", "cited", "fanout", "collect", "authority", "relevance"))
+    p.add_argument("csv", nargs="*", help="one CSV, or several of one series for summary, urls, gap, cited and fanout")
     p.add_argument("--engines")
-    p.add_argument("--repetitions", type=int, default=3)
+    p.add_argument("--repetitions", type=int, default=panel.MIN_ASKED)
+    p.add_argument("--asked", help="template: sources, plain or sources,plain (with or without asking for the pages used)")
     p.add_argument("--variants", default="base,brand")
     p.add_argument("--today")
     p.add_argument("--live", action="store_true", help="cited: fetch each own URL to see if it redirects or fails")

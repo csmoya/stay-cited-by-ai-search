@@ -72,6 +72,67 @@ class Summary(unittest.TestCase):
         self.assertNotIn("do not judge", panel.format_summary(rows))
 
 
+class Modes(unittest.TestCase):
+    def test_the_two_ways_of_asking_are_never_averaged(self):
+        rows = [row(), dict(row(mentions="0"), asked="plain"), dict(row(), asked="sources")]
+        self.assertEqual([(s["asked"], s["mentions"], s["n"]) for s in panel.summary(rows)], [("plain", 0, 1), ("sources", 2, 2)])
+        out = panel.format_summary(rows)
+        self.assertLess(out.index("Asked for the sources"), out.index("Asked as a person would"))
+        self.assertNotIn("Asked", panel.format_summary(rows[:1]))
+
+    def test_same_question_in_both_modes_is_two_observations(self):
+        a = dict(row(), prompt_id="1", repetition="1")
+        self.assertEqual(len(panel.unique_observations([a, dict(a, asked="plain", mentions="0")])), 2)
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            panel.unique_observations([a, dict(a, asked="sources", mentions="0")])
+
+    def test_url_report_and_plan_keep_the_modes_apart(self):
+        from geo_harness import plan
+        a = dict(row(), prompt_id="1", repetition="1", prompt="q")
+        rows = [a, dict(a, asked="plain", date="2026-11-01")]
+        cfg = dict(CFG, own_domains=[])
+        same_day = [a, dict(a, asked="plain")]
+        self.assertEqual({r["asked"] for r in panel.url_report(same_day, cfg, "https://example.com")}, {"sources", "plain"})
+        self.assertEqual(len(plan.latest(rows)), 2)  # the plain answer is older, and still the latest of its kind
+
+    def test_template_of_both_modes(self):
+        rows = panel.template(CFG, ["a"], 2, ["base"], asked=["sources", "plain"])
+        self.assertEqual([r["asked"] for r in rows[:4]], ["sources", "sources", "plain", "plain"])
+        with self.assertRaises(ValueError):
+            panel.template(CFG, ["a"], 1, ["base"], asked=["loud"])
+
+    def test_labels(self):
+        for bad in ({"asked": "loud"}, {"searched": "yes"}, {"searched": "0", "queries": "x"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                panel.check_labels(2, bad)
+
+
+class Changes(unittest.TestCase):
+    def rows(self, before, after, n=10):
+        return [dict(row(date=d, mentions="1" if i < k else "0"), prompt_id="1", repetition=str(i))
+                for d, k in (("2026-11-01", before), ("2026-12-15", after)) for i in range(n)]
+
+    def test_verdicts(self):
+        for before, after, verdict in ((0, 10, "up"), (10, 0, "down"), (4, 6, "no clear change")):
+            with self.subTest(verdict=verdict):
+                rows = self.rows(before, after)
+                self.assertEqual(panel.changes(rows)[0]["mentions"]["change"], verdict)
+                self.assertIn(f"mentions {before}/10 -> {after}/10: {verdict}", panel.format_summary(rows))
+
+    def test_only_questions_asked_on_both_dates(self):
+        rows = self.rows(0, 0) + [dict(row(date="2026-12-15"), prompt_id="new", repetition="1")]
+        self.assertEqual(panel.changes(rows)[0]["mentions"]["after"], (0, 10))
+        self.assertEqual(panel.changes([r for r in rows if r["date"] == "2026-11-01"]), [])
+
+    def test_dates_with_no_question_in_common_are_not_compared(self):
+        self.assertEqual(panel.changes([dict(row(), prompt_id="1"), dict(row(date="2026-12-15"), prompt_id="2")]), [])
+
+    def test_few_repetitions_say_what_a_zero_is_worth(self):
+        three, eight = ([dict(row(mentions="0"), prompt_id="1", repetition=str(i)) for i in range(n)] for n in (3, 8))
+        self.assertIn("3 of 3 still fits appearing in up to 56%", panel.format_summary(three))
+        self.assertNotIn("still fits", panel.format_summary(eight))
+
+
 class Authority(unittest.TestCase):
     def test_gap_uses_latest_date(self):
         rows = [{"date": "2026-11-01", "domain": "me", "score": "90", "role": "own"},

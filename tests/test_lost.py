@@ -177,6 +177,22 @@ class Cited(unittest.TestCase):
         self.assertIn("sign-in    https://app.example.com/mcp (401)", text)
         self.assertNotIn("older version", text)
 
+    def test_stage_says_where_the_answer_lost_you(self):
+        cases = {"no-search": {"searched": "0"}, "not-retrieved": {"searched": "1", "retrieved": "https://notexample.com/"},
+                 "not-cited": {"searched": "1", "retrieved": "https://docs.example.com/a;https://z.example/"},
+                 None: {"searched": ""}}
+        for want, extra in cases.items():
+            with self.subTest(want=want):
+                self.assertEqual(panel.stage(dict(row(), cites="0", **extra), {"example.com"}), want)
+        self.assertIsNone(panel.stage({"searched": "1", "cites": "1"}, {"example.com"}))
+
+    def test_gap_lists_who_was_found_instead(self):
+        rows = [dict(row(), mentions="0", cites="0", lost_reason="", searched="1", retrieved=r)
+                for r in ("https://rival.io/a;https://rival.io/b", "https://rival.io/a;https://example.com/")]
+        gap = panel.lost_gap(rows, {"example.com"})
+        self.assertEqual(gap["stages"], {"not-retrieved": 1, "not-cited": 1})
+        self.assertEqual(gap["found_instead"], [("rival.io", 1)])
+
     def test_without_resolve_it_only_counts(self):
         data = panel.cited_own([row(sources="https://example.com/a")], self.OWN)
         self.assertNotIn("outcome", data["urls"][0])

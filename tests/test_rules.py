@@ -3,9 +3,10 @@ import unittest
 from pathlib import Path
 
 from geo_harness import report
+from geo_harness.config import DEFAULT_RULES
 from geo_harness.core import Issue, advisory
-from geo_harness.rules import BY_ID, RULES, run, run_rule, status_of
-from tests.helpers import SiteCase, page
+from geo_harness.rules import BY_ID, EVIDENCE, RULES, run, run_rule, status_of
+from tests.helpers import SiteCase, article, page
 
 
 class Status(unittest.TestCase):
@@ -19,7 +20,9 @@ class Status(unittest.TestCase):
         self.assertEqual(len(BY_ID), len(RULES))
         doc = (Path(__file__).resolve().parent.parent / "docs" / "rules.md").read_text(encoding="utf-8")
         for r in RULES:
-            self.assertIn(f"| {r.id} |", doc, f"{r.id} missing from docs/rules.md")
+            level = DEFAULT_RULES[r.id]["level"]
+            self.assertIn(r.evidence, EVIDENCE)
+            self.assertIn(f"| {r.id} | {level} | {r.evidence} |", doc, f"{r.id} missing or different in docs/rules.md")
 
 
 class Runner(SiteCase, unittest.TestCase):
@@ -38,9 +41,14 @@ class Runner(SiteCase, unittest.TestCase):
         self.assertEqual(run_rule(ctx, BY_ID["G3"]).status, "warn")
 
     def test_new_paths_make_page_rules_block(self):
-        files = {"guides/a/index.html": page(title="x" * 80)}
-        self.assertEqual(run_rule(self.ctx(files), BY_ID["T1"]).status, "warn")
-        self.assertEqual(run_rule(self.ctx(files, new=["/guides/a/"]), BY_ID["T1"]).status, "fail")
+        files = {"guides/a/index.html": page(title="x" * 80, jsonld=[article()])}
+        self.assertEqual(run_rule(self.ctx(files), BY_ID["R13"]).status, "warn")
+        self.assertEqual(run_rule(self.ctx(files, new=["/guides/a/"]), BY_ID["R13"]).status, "fail")
+
+    def test_a_new_title_without_the_literal_words_only_warns(self):
+        files = {"guides/a/index.html": page(title="Take your notes with you")}
+        ctx = self.ctx(files, {"target_queries": {"/guides/a/": "export notes"}}, new=["/guides/a/"])
+        self.assertEqual(run_rule(ctx, BY_ID["T1"]).status, "warn")
 
     def test_only(self):
         results = run(self.ctx({"index.html": page()}), ["R9", "R10"])

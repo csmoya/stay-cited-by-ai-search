@@ -50,7 +50,7 @@ def _key(r: dict) -> Key:
 
 
 def _series(r: dict) -> tuple:
-    return _key(r), r["engine"], r["variant"]
+    return _key(r), r["engine"], r["variant"], panel.mode(r)
 
 
 def latest(rows: Iterable[dict]) -> List[dict]:
@@ -226,8 +226,7 @@ def _compare(rows: List[dict], done: str, wanted) -> dict:
     b, a = ((sum(map(_won, rs)), len(rs)) for rs in (before, after))
     change = None
     if both:
-        (b_low, b_high), (a_low, a_high) = panel.wilson(*b), panel.wilson(*a)
-        change = "up" if a_low > b_high else "down" if a_high < b_low else "no clear change"
+        change = panel.compare(b, a)
     return {"before": b, "after": a, "change": change, "last": max((r["date"] for r in after), default=None),
             # Rows filled by `panel collect` have no label until someone reads them, and would count as won.
             "unread": any(r.get("lost_reason") for r in before) and sum(map(_won, after)) > 0

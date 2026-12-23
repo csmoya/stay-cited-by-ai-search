@@ -80,12 +80,60 @@ class Collect(unittest.TestCase):
         self.assertFalse(Path(cwd).exists())  # removed afterwards
         self.assertEqual(cmd[:2], ["claude", "-p"])
         for flag, value in (("--tools", "WebSearch,WebFetch"), ("--setting-sources", "project"),
-                            ("--model", "opus"), ("--max-budget-usd", "0.2"), ("--output-format", "json")):
+                            ("--model", "opus"), ("--max-budget-usd", "0.2"), ("--output-format", "stream-json")):
             self.assertEqual(cmd[cmd.index(flag) + 1], value)
+        self.assertIn("--verbose", cmd)  # stream-json needs it
         self.assertIn("--strict-mcp-config", cmd)
         self.assertIn("--safe-mode", cmd)  # no user CLAUDE.md, skills, plugins or hooks
         self.assertIn("--no-session-persistence", cmd)
         self.assertTrue(cmd[-1].startswith("best note app\n\nList the URLs"))
+
+    def test_events_say_what_was_searched_and_found(self):
+        def use(i, name, **given):
+            return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": name, "input": given}]}}
+
+        def result(i, content):
+            return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": content}]}}
+        found = 'Links: [{"title":"A","url":"https://a.example/x"},{"title":"Own","url":"https://example.com/g/"}]'
+        end = {"type": "result", "result": "Use A https://a.example/x", "total_cost_usd": 0.1,
+               "usage": {"server_tool_use": {"web_search_requests": 0}}}
+        events = [{"type": "system", "message": None}, use("1", "WebSearch", query="notes;  app"), result("1", found),
+                  use("2", "WebFetch", url="https://b.example/"), result("2", '{"url":"https://inside-a-page.example/"}'),
+                  use("3", "WebSearch", query="notes app two"), result("3", [{"type": "text", "text": found}]), end]
+        rows = [row()]
+        self.run_collect(rows, Fake("\n".join(map(json.dumps, events))))
+        self.assertEqual((rows[0]["searched"], rows[0]["asked"]), ("1", "sources"))
+        self.assertEqual(rows[0]["queries"], "notes, app;notes app two")
+        self.assertEqual(rows[0]["retrieved"], "https://a.example/x;https://example.com/g/;https://b.example/")
+        self.assertEqual(rows[0]["cites"], "0")
+
+    def test_no_search_is_0_and_no_events_is_unknown(self):
+        said = {"type": "assistant", "message": {"content": [{"type": "text", "text": "x"}]}}
+        rows = [row(), row(rep="2")]
+        self.run_collect(rows, Fake("\n".join(map(json.dumps, [said, {"type": "result", "result": "x"}])), {"result": "x"}))
+        self.assertEqual([r.get("searched", "") for r in rows], ["0", ""])
+
+    def test_a_run_cut_before_its_result_stays_pending(self):
+        rows = [row()]
+        report = self.run_collect(rows, Fake('{"type": "system"}\n{"type": "assistant", "message": {"content": []}}'))
+        self.assertEqual((report["saved"], rows[0]["mentions"]), (0, ""))
+
+    def test_plain_rows_are_asked_with_nothing_added(self):
+        rows = [dict(row(), asked="plain"), row()]
+        fake = Fake({"result": "x"}, {"result": "y"})
+        self.run_collect(rows, fake)
+        self.assertEqual(fake.calls[0][0][-1], "best note app")
+        self.assertIn("List the URLs", fake.calls[1][0][-1])
+        self.assertEqual([r["asked"] for r in rows], ["plain", "sources"])
+        self.assertEqual(sorted(p.name for p in self.answers.iterdir()), ["2026-12-01-1-base-1-plain.md", "2026-12-01-1-base-1.md"])
+
+    def test_without_a_suffix_every_row_is_plain(self):
+        rows = [row()]
+        self.run_collect(rows, Fake({"result": "x"}), suffix="")
+        self.assertEqual(rows[0]["asked"], "plain")
+
+    def test_json_that_is_not_an_answer_fails_the_row_only(self):
+        self.assertEqual(self.run_collect([row(), row(rep="2")], Fake("1", {"result": "x"}))["saved"], 1)
 
     def test_failures_are_reported_and_rows_stay_pending(self):
         rows = [row(), row(rep="2"), row(rep="3")]

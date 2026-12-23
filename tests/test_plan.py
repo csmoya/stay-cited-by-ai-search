@@ -208,7 +208,7 @@ class Command(SiteCase, unittest.TestCase):
         return code, out.getvalue() + err.getvalue()
 
     def site(self):
-        lines = [",".join(panel.COLUMNS)] + [",".join(row(reason="absent", sources=DIRECTORY)[c] for c in panel.COLUMNS)]
+        lines = [",".join(panel.COLUMNS)] + [",".join(row(reason="absent", sources=DIRECTORY).get(c, "") for c in panel.COLUMNS)]
         return self.site_dir({"index.html": page(), "panel.csv": "\n".join(lines) + "\n", "q.csv": SEARCHES,
                               "guides/md/index.html": page(title="Notes"),
                               "geo.json": json.dumps({"site": {"url": "https://example.com", "brand": "Acme"},

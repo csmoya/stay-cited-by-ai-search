@@ -84,7 +84,7 @@ Default levels are listed in [`rules.md`](rules.md) and by `python3 -m geo_harne
 | `panel.own_domains` | Excluded from the cited-sources ranking; with `site.url`, what `panel cited` and `panel gap` count as yours (subdomains included) |
 | `panel.aliases` | Other names of the brand for `panel collect` to recognise in an answer (`site.brand` always counts) |
 | `panel.relevance_terms` | Words of your category. `panel relevance LINKS.csv` (columns `url,title`) scores each page that links to you or mentions you by how many of them its title and URL carry |
-| `panel.collect_suffix` | Text `panel collect` appends to every prompt (default: a request to list the URLs used). Keep it fixed once the series starts |
+| `panel.collect_suffix` | Text `panel collect` appends to every prompt (default: a request to list the URLs used). Keep it fixed once the series starts. To also measure without it, add rows with `asked` set to `plain` (`panel template --asked sources,plain`) instead of changing this |
 
 Keep the prompt text identical between runs. Changing a word changes the answers, and the series stops being
 comparable.

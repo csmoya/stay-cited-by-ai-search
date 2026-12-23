@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import csv
 import datetime
+import itertools
 import math
 import re
 import statistics
@@ -30,8 +31,8 @@ from urllib.parse import urlsplit
 
 from .urls import site_path
 
-COLUMNS = ["date", "engine", "prompt_id", "variant", "repetition", "market", "words", "prompt", "mentions", "cites",
-           "brands", "sources", "accuracy", "lost_reason", "wrong_claim", "claim_source", "notes"]
+COLUMNS = ["date", "engine", "prompt_id", "variant", "repetition", "market", "words", "prompt", "asked",
+           "mentions", "cites", "searched", "queries", "retrieved", "brands", "sources", "accuracy", "lost_reason", "wrong_claim", "claim_source", "notes"]
 WORDS = ("category", "buyer")
 # Why an answer does not pick the brand, and the first move each reason calls for.
 LOST_REASONS = {
@@ -41,7 +42,14 @@ LOST_REASONS = {
     "named-not-picked": "named, others picked: answer the objection the answer gives, on your page and at its source",
     "misdescribed": "a wrong fact about the brand is why: fix it at the source the answer cites",
 }
+# How far your site got in an answer that does not cite it, and where the work is.
+STAGES = {
+    "no-search": "answered from memory without searching: no page change will move it",
+    "not-retrieved": "searched and your site was not in the results: indexing, title and focus, or the sites it did find",
+    "not-cited": "your page was in the results and was not cited: the paragraph that answers that question",
+}
 MIN_DAYS = 30
+MIN_ASKED = 8  # runs of one question before a share of answers says much (arXiv 2604.07585: 7 for brands, 8 for sources)
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> Tuple[float, float]:
@@ -64,6 +72,11 @@ def source_urls(r: dict) -> set:
     return {u.strip() for u in (r.get("sources") or "").split(";") if u.strip()}
 
 
+def search_queries(r: dict) -> List[str]:
+    """The searches the engine made for an answer, as it wrote them."""
+    return [q.strip() for q in (r.get("queries") or "").split(";") if q.strip()]
+
+
 def domain(url: str) -> str:
     """Host of a URL or bare domain, lower case, without www., port, fragment or credentials."""
     u = url.strip().lower()
@@ -74,9 +87,24 @@ def domain(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+def mode(r: dict) -> str:
+    """How the question was put: "plain", or "sources" when it also asked for the pages used. Asking for sources makes
+    an engine search far more often, so the two are never averaged. Blank is how `collect` asked before it said so."""
+    return "plain" if r.get("asked") == "plain" else "sources"
+
+
+def compare(before: Tuple[int, int], after: Tuple[int, int]) -> str:
+    """up, down or no clear change between two (successes, answers): the intervals have to be apart."""
+    (b_low, b_high), (a_low, a_high) = wilson(*before), wilson(*after)
+    return "up" if a_low > b_high else "down" if a_high < b_low else "no clear change"
+
+
 def template(cfg: dict, engines: List[str], repetitions: int, variants: List[str],
-             today: Optional[datetime.date] = None) -> List[dict]:
-    """Empty panel rows to fill: every prompt of every variant on every engine, `repetitions` times."""
+             today: Optional[datetime.date] = None, asked: Iterable[str] = ("",)) -> List[dict]:
+    """Empty panel rows to fill: every prompt of every variant on every engine, `repetitions` times per way of asking."""
+    asked = list(asked)
+    if not set(asked) <= {"", "sources", "plain"}:
+        raise ValueError("asked must be sources, plain or both")
     day = (today or datetime.date.today()).isoformat()
     # market and words travel from geo.json to every row of the prompt.
     meta = {(family, str(p["id"])): {k: p[k] for k in ("market", "words") if p.get(k)}
@@ -84,11 +112,11 @@ def template(cfg: dict, engines: List[str], repetitions: int, variants: List[str
     rows = []
     for variant in variants:
         for pid, text in _prompts(cfg, variant):
-            for engine in engines:
+            for engine, how in itertools.product(engines, asked):
                 for r in range(1, repetitions + 1):
                     row = {c: "" for c in COLUMNS}
                     row.update(date=day, engine=engine, prompt_id=str(pid), variant=variant,
-                               repetition=str(r), prompt=text,
+                               repetition=str(r), prompt=text, asked=how,
                                **meta.get(("brand_prompts" if variant == "brand" else "prompts", str(pid)), {}))
                     rows.append(row)
     return rows
@@ -111,6 +139,12 @@ def check_labels(line: int, r: dict) -> None:
     words, reason = r.get("words", ""), r.get("lost_reason", "")
     if words not in ("",) + WORDS:
         raise ValueError(f"row {line}: words must be {' or '.join(WORDS)} or blank")
+    if r.get("asked", "") not in ("", "sources", "plain"):
+        raise ValueError(f"row {line}: asked must be sources, plain or blank")
+    if r.get("searched", "") not in ("", "0", "1"):
+        raise ValueError(f"row {line}: searched must be 0, 1 or blank")
+    if r.get("searched") == "0" and (r.get("queries") or r.get("retrieved")):
+        raise ValueError(f"row {line}: searched 0 contradicts queries or retrieved")
     if reason and reason not in LOST_REASONS:
         raise ValueError(f"row {line}: lost_reason must be one of {', '.join(LOST_REASONS)}")
     contradiction = {
@@ -144,18 +178,20 @@ def summary(rows: List[dict], by_date=False) -> List[dict]:
     """Per (engine, variant): n, mention and citation rates with intervals, top brands and sources, accuracy."""
     groups = {}
     for r in rows:
-        groups.setdefault((r["date"] if by_date else "", r["engine"], r["variant"]), []).append(r)
+        groups.setdefault((r["date"] if by_date else "", r["engine"], r["variant"], mode(r)), []).append(r)
     out = []
-    for (day, engine, variant), rs in sorted(groups.items()):
+    for (day, engine, variant, asked), rs in sorted(groups.items()):
         n = len(rs)
         nm = sum(r.get("mentions") in ("0", "1") for r in rs)
         nc = sum(r.get("cites") in ("0", "1") for r in rs)
         mentions = sum(r.get("mentions") == "1" for r in rs)
         cites = sum(r.get("cites") == "1" for r in rs)
         out.append({
-            "engine": engine, "variant": variant, "n": n, "mentions": mentions, "cites": cites,
+            "engine": engine, "variant": variant, "asked": asked, "n": n, "mentions": mentions, "cites": cites,
             "date": day, "n_mentions": nm, "n_cites": nc,
             "ci_mentions": wilson(mentions, nm), "ci_cites": wilson(cites, nc),
+            "n_searched": sum(r.get("searched") in ("0", "1") for r in rs),
+            "searched": sum(r.get("searched") == "1" for r in rs),
             "brands": Counter(b for r in rs for b in split_list(r.get("brands"))).most_common(8),
             "accuracy": dict(Counter(r["accuracy"] for r in rs if r.get("accuracy"))),
             # Distinct questions, not answers: three repetitions of one cited prompt are one cited question.
@@ -181,12 +217,12 @@ def is_lost(r: dict) -> bool:
 
 
 def unique_observations(rows: List[dict], warn=None) -> List[dict]:
-    """One row per (date, engine, prompt_id, variant, repetition). An identical repeat (a CSV imported twice) is
+    """One row per (date, engine, prompt_id, variant, repetition, mode). An identical repeat (a CSV imported twice) is
     dropped with a warning; two different answers under one identity are an error."""
     seen = {}
     unique = []
     for line, row in enumerate(rows, start=2):
-        key = tuple((row.get(f) or "").strip() for f in ("date", "engine", "prompt_id", "variant", "repetition"))
+        key = tuple((row.get(f) or "").strip() for f in ("date", "engine", "prompt_id", "variant", "repetition")) + (mode(row),)
         if not all(key):
             unique.append(row)  # answered() reports what is missing
             continue
@@ -368,7 +404,8 @@ def read_csv(path) -> List[dict]:
         aliases = {"fecha": "date", "motor": "engine", "variante": "variant", "repeticion": "repetition",
                    "menciona": "mentions", "cita": "cites", "marcas": "brands", "fuentes": "sources",
                    "exactitud": "accuracy", "notas": "notes", "mercado": "market", "palabras": "words",
-                   "motivo": "lost_reason", "dato_erroneo": "wrong_claim", "fuente_del_dato": "claim_source"}
+                   "motivo": "lost_reason", "dato_erroneo": "wrong_claim", "fuente_del_dato": "claim_source",
+                   "preguntado": "asked", "busco": "searched", "busquedas": "queries", "recuperadas": "retrieved"}
         if reader.fieldnames:
             reader.fieldnames = [aliases.get(k, k) for k in reader.fieldnames]
         if reader.fieldnames and len(set(reader.fieldnames)) != len(reader.fieldnames):
@@ -379,7 +416,36 @@ def read_csv(path) -> List[dict]:
         return rows
 
 
+def changes(rows: List[dict]) -> List[dict]:
+    """First date against last, per engine, variant and mode, on the questions both dates asked."""
+    groups: Dict[tuple, List[dict]] = {}
+    for r in rows:
+        groups.setdefault((r["engine"], r["variant"], mode(r)), []).append(r)
+    out = []
+    for (engine, variant, asked), rs in sorted(groups.items()):
+        first, last = min(r["date"] for r in rs), max(r["date"] for r in rs)
+        ends = [[r for r in rs if r["date"] == d] for d in (first, last)]
+        both = ({question(r) for r in ends[0]} & {question(r) for r in ends[1]}) - {""}
+        if first == last or not both:
+            continue
+        item = {"engine": engine, "variant": variant, "asked": asked, "first": first, "last": last, "questions": len(both)}
+        for field in ("mentions", "cites"):
+            before, after = (([r[field] == "1" for r in end if question(r) in both and r.get(field) in ("0", "1")])
+                             for end in ends)
+            if before and after:
+                b, a = (sum(before), len(before)), (sum(after), len(after))
+                item[field] = {"before": b, "after": a, "change": compare(b, a)}
+        out.append(item)
+    return out
+
+
 def format_summary(rows: List[dict], own_domains=()) -> str:
+    modes = sorted({mode(r) for r in rows}, reverse=True)
+    if len(modes) > 1:  # two experiments: one report each
+        titles = {"sources": "Asked for the sources used:", "plain": "Asked as a person would, with nothing added:"}
+        return "\n\n\n".join(titles[m] + "\n\n" + format_summary([r for r in rows if mode(r) == m], own_domains)
+                             for m in modes)
+
     def rate(s, field):
         n = s["n_" + field]
         if not n:
@@ -395,6 +461,17 @@ def format_summary(rows: List[dict], own_domains=()) -> str:
             lines.append(f"    brand accuracy: {s['accuracy']}")
         if s["questions"]:
             lines.append(f"    questions with a citation: {s['cited_questions']} of {s['questions']}")
+        if s["n_searched"]:
+            lines.append(f"    searched the web: {s['searched']}/{s['n_searched']}")
+    moved = changes(rows)
+    if moved:
+        lines.append("\nFirst date against last, same questions:")
+    for c in moved:
+        for field in ("mentions", "cites"):
+            if field in c:
+                (b, bn), (a, an) = c[field]["before"], c[field]["after"]
+                lines.append(f"  {c['engine']:<12}{c['variant']:<10} {field} {b}/{bn} -> {a}/{an}: {c[field]['change']}"
+                             f"  ({c['first']} to {c['last']})")
     words = by_words(rows)
     if words:
         lines.append("\nCategory words against buyer words:")
@@ -416,6 +493,11 @@ def format_summary(rows: List[dict], own_domains=()) -> str:
     if kinds:
         lines.append("\nCited page types (answers citing one):")
         lines += [f"  {n:>3}  {k}" for k, n in kinds]
+    asked = Counter((r["engine"], r["variant"], question(r)) for r in rows if question(r))
+    if asked and min(asked.values()) < MIN_ASKED:
+        n = min(asked.values())
+        lines.append(f"\nSome questions were asked {n} time(s). Never appearing in {n} of {n} still fits appearing in up to "
+                     f"{wilson(0, n)[1]:.0%} of the answers: ask each one {MIN_ASKED} times before calling it lost.")
     days = series_days(rows)
     if days < MIN_DAYS:
         lines.append(f"\nSeries spans {days} day(s): do not judge any change before day {MIN_DAYS}.")
@@ -431,6 +513,15 @@ def own_domains_of(cfg: dict, site_url: str) -> set:
     return {domain(d) for d in cfg["own_domains"]} | {domain(site_url)}
 
 
+def stage(r: dict, own: Iterable[str]) -> Optional[str]:
+    """How far your site got in an answer that does not cite it. None when it is cited or nobody recorded the search."""
+    if r.get("searched") not in ("0", "1") or r.get("cites") == "1":
+        return None
+    if r["searched"] == "0":
+        return "no-search"
+    return "not-cited" if any(is_own(u, own) for u in split_list(r.get("retrieved"))) else "not-retrieved"
+
+
 def lost_gap(rows: List[dict], own: Iterable[str]) -> dict:
     """For each question the brand loses, the pages the answers read instead, and across questions the pages that
     keep coming back. Those pages are the competition, more than the brands they name. A lost answer has a
@@ -438,15 +529,21 @@ def lost_gap(rows: List[dict], own: Iterable[str]) -> dict:
     own = {domain(d) for d in own}
     questions: Dict[str, dict] = {}
     pages: Dict[str, set] = {}
+    found: Counter = Counter()  # sites in the results of the searches that did not find you, once per answer
     for r in rows:
         if not is_lost(r) or is_brand(r):
             continue
         pid = r.get("prompt_id") or r.get("prompt", "")
         q = questions.setdefault(pid, {"prompt_id": pid, "prompt": r.get("prompt", ""), "market": r.get("market", ""),
-                                       "answers": 0, "no_sources": 0, "reasons": Counter(), "pages": {}})
+                                       "answers": 0, "no_sources": 0, "reasons": Counter(), "stages": Counter(), "pages": {}})
         q["answers"] += 1
         if r.get("lost_reason"):
             q["reasons"][r["lost_reason"]] += 1
+        reached = stage(r, own)
+        if reached:
+            q["stages"][reached] += 1
+        if reached == "not-retrieved":
+            found.update({domain(u) for u in split_list(r.get("retrieved"))} - {""})
         urls = source_urls(r)
         if not urls:
             q["no_sources"] += 1  # answered from memory: one new page will not move it soon
@@ -457,9 +554,11 @@ def lost_gap(rows: List[dict], own: Iterable[str]) -> dict:
             pages.setdefault(u, set()).add(pid)
     ranked = sorted(pages.items(), key=lambda kv: (-len(kv[1]), kv[0]))
     return {
-        "questions": [dict(q, reasons=dict(q["reasons"]), pages=dict(sorted(q["pages"].items())))
+        "questions": [dict(q, reasons=dict(q["reasons"]), stages=dict(q["stages"]), pages=dict(sorted(q["pages"].items())))
                       for q in sorted(questions.values(), key=lambda q: str(q["prompt_id"]))],
         "pages": [{"url": u, "type": page_type(u), "domain": domain(u), "questions": sorted(ids)} for u, ids in ranked],
+        "stages": dict(sum((q["stages"] for q in questions.values()), Counter())),
+        "found_instead": found.most_common(15),
         "page_types": cited_page_types([{"sources": ";".join(q["pages"])} for q in questions.values()]),
     }
 
@@ -471,9 +570,17 @@ def format_gap(gap: dict) -> str:
     for q in gap["questions"]:
         reasons = ", ".join(f"{k} {n}" for k, n in q["reasons"].items()) or "no reason recorded"
         lines.append(f"{q['prompt_id']} [{q['market'] or '-'}] {q['answers']} lost ({reasons}) · {q['prompt']}")
+        if q["stages"]:
+            lines.append("    " + ", ".join(f"{k} {n}" for k, n in q["stages"].items()))
         if q["no_sources"]:
             lines.append(f"    {q['no_sources']} answer(s) cited nothing: answered from memory, slow to move")
         lines += [f"    {kind:<11} {url}" for url, kind in q["pages"].items()]
+    if gap["stages"]:
+        lines.append("\nWhere those answers lost you (answers · what to work on):")
+        lines += [f"  {gap['stages'][k]:>3}  {k}: {text}" for k, text in STAGES.items() if k in gap["stages"]]
+    if gap["found_instead"]:
+        lines.append("\nSites in the results of the searches that did not find you (answers · site):")
+        lines += [f"  {n:>3}  {d}" for d, n in gap["found_instead"]]
     lines.append("\nPages read in most lost questions (questions · type · url):")
     lines += [f"  {len(p['questions']):>3}  {p['type']:<11} {p['url']}" for p in gap["pages"][:15]]
     if gap["page_types"]:
@@ -570,7 +677,7 @@ def url_report(rows, cfg, site_url, results=(), site=None):
     groups = {}
     seen = set()
     for r in rows:
-        key = (r["date"], r["engine"], r["variant"], r["prompt_id"])
+        key = (r["date"], r["engine"], r["variant"], r["prompt_id"], mode(r))
         if not all(key) or not r["repetition"]:
             raise ValueError("urls requires date, engine, variant, prompt_id and repetition")
         datetime.date.fromisoformat(r["date"])
@@ -582,7 +689,7 @@ def url_report(rows, cfg, site_url, results=(), site=None):
 
     output = []
     for key, answers in sorted(groups.items()):
-        day, engine, variant, pid = key
+        day, engine, variant, pid, asked = key
         family = "brand_prompts" if variant.split("-")[0] in ("brand", "marca") else "prompts"
         target = expected.get((family, pid))
         path = site_path(target, site_url) if target else None
@@ -605,7 +712,7 @@ def url_report(rows, cfg, site_url, results=(), site=None):
         if site is not None and path:
             page = site.pages.get(path)
             target_state = "missing" if page is None else ("indexable" if page.indexable else "noindex")
-        output.append(dict(date=day, engine=engine, variant=variant, prompt_id=pid,
+        output.append(dict(date=day, engine=engine, variant=variant, prompt_id=pid, asked=asked,
                            answers=len(answers), answers_with_sources=reviewed, own_links=linked,
                            expected_page=path, target_state=target_state, expected_hits=matches if path else None,
                            sources=dict(sorted(sources.items())), findings=findings))

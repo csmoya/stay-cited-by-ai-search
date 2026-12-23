@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Tests what is being pushed, on this machine: there is no CI. Turn it on once per clone:
+#   git config core.hooksPath .githooks
+# With uv installed it runs Python 3.10, 3.12 and 3.13 at the same time; without it, the python3 at hand.
+set -euo pipefail
+ZERO=0000000000000000000000000000000000000000
+
+check() {  # folder, python command...
+  local dir=$1; shift
+  cd "$dir"
+  "$@" -m unittest discover -s tests || return 1
+  local code=0
+  "$@" -m geo_harness check example/site --today 2026-12-11 >/dev/null || code=$?
+  [ "$code" -eq 1 ] || { echo "the example site should block on its planted failures, exit was $code"; return 1; }
+  "$@" -m geo_harness check example/site --only R1,R2,R7,G1,G2 >/dev/null
+}
+
+while read -r _ sha _ _; do
+  [ "$sha" = "$ZERO" ] && continue  # a branch is being deleted
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  git archive "$sha" | tar -x -C "$tmp"
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+  pids=()
+  versions=(python3)
+  command -v uv >/dev/null && versions=(3.10 3.12 3.13)
+  for v in "${versions[@]}"; do
+    run=(python3)
+    [ "$v" = python3 ] || run=(uv run --no-project --quiet --python "$v" python)
+    (check "$tmp" "${run[@]}") >"$tmp/$v.log" 2>&1 &
+    pids+=($!)
+  done
+  for i in "${!pids[@]}"; do
+    v=${versions[$i]}
+    wait "${pids[$i]}" || { tail -n 40 "$tmp/$v.log" >&2; echo "✗ $v fails: not pushed" >&2; exit 1; }
+    echo "✓ $v"
+  done
+  rm -rf "$tmp"
+done

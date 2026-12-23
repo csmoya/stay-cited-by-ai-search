@@ -20,6 +20,12 @@ class Metrics(SiteCase, unittest.TestCase):
         path = self.sample("\ufeffPáginas principales,Clics,Impresiones,CTR\nhttps://example.com/a,0,9,0%\n")
         self.assertEqual(read_export(path, "https://example.com"), {"/a/": {"clicks": 0, "impressions": 9}})
 
+    def test_google_ai_export_is_labelled_and_totalled(self):
+        path = self.sample("Páginas principales,Clics,Impresiones,CTR\nhttps://example.com/a,1,9,11%\nhttps://example.com/b,0,2,0%\n")
+        data = metrics_report(path, "google-ai")
+        self.assertEqual((data["clicks"], data["impressions"], data["pages"]), (1, 11, 2))
+        self.assertIn("never add them", data["surface"])
+
     def test_reordered_fields_and_decimal_comma(self):
         path = self.sample('Impressions,Top pages,Position,Clicks\n12,/a,"4,3",2\n')
         self.assertEqual(read_export(path, "https://example.com")["/a/"]["position"], 4.3)

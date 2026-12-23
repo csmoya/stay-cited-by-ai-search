@@ -6,7 +6,6 @@ run on a static website before every publish: can answer engines and agents read
 it, and is this deploy about to ship less site than is already live? Every rule has a reason and a level, and the run
 exits 1 when something would block the next publish.
 
-[![ci](https://github.com/csmoya/stay-cited-by-ai-search/actions/workflows/ci.yml/badge.svg)](https://github.com/csmoya/stay-cited-by-ai-search/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.10%2B%20·%20stdlib%20only-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
@@ -21,7 +20,7 @@ starts serving OAI-SearchBot a "verify you are human" page. Nothing looks broken
 
 These checks treat those things the way a test suite treats code: **what is already true must stay true, and a
 machine checks it on every publish.** What a machine cannot check (a Search Console setting, whether an answer is
-good) stays on a manual list and the checks do not pretend otherwise.
+good) stays on a [manual list](docs/manual-checklist.md) and the checks do not pretend otherwise.
 
 It grew out of the checks I run before every publish of a real product site with about a hundred guides in two
 languages. This repo is the engine without the site: everything site-specific moved to one config file.
@@ -39,9 +38,9 @@ languages. This repo is the engine without the site: everything site-specific mo
 | Live | `bots`, `profiles` | Answer-engine bots get the same page a browser gets; external profiles name the brand and link back |
 | Internal links | `links` | Sentences already on your site that could link to the guides near page one, and links that say only "this guide" |
 | Planning | `plan` | At most five moves out of everything above, for a person to approve, and whether the last ones worked |
-| Measurement | `metrics`, `cohorts`, `panel`, `refresh` | An AI-answer panel with Wilson intervals, cited sources and the type of page cited (product, category, article...); content refreshes measured against a control group |
+| Measurement | `metrics`, `cohorts`, `panel`, `refresh`, `backlinks` | An AI-answer panel with Wilson intervals, what the engine searched for and whether it found you, cited sources and the type of page cited (product, category, article...); content refreshes measured against a control group |
 
-Each rule, its default level, its reason and its source (Google's documentation where there is one) is in
+Each rule, its default level, what evidence backs it, its reason and its source is in
 [`docs/rules.md`](docs/rules.md). The config schema is in [`docs/config.md`](docs/config.md).
 
 ## What should I do this week?
@@ -90,7 +89,11 @@ missing observations and publication cohorts. All examples use synthetic data.
 
 ## Quick start
 
-Python 3.10+ and nothing else.
+Python 3.10+ and nothing else. To install it instead of cloning it:
+
+```bash
+pip install "git+https://github.com/csmoya/stay-cited-by-ai-search"
+```
 
 ```bash
 git clone https://github.com/csmoya/stay-cited-by-ai-search && cd stay-cited-by-ai-search
@@ -169,10 +172,19 @@ $ python3 -m geo_harness check example/site --only R13,T1,T2 --new /guides/expor
    levels. Start with the rules you already pass as `block` and the rest as `warn`.
 3. After a good deploy, save what is live with `python3 -m geo_harness inventory public > published-pages.txt`, and
    point `rules.G3.inventory` at that file (or at a URL where your deploy publishes it).
-4. Run `python3 -m geo_harness check public` before every deploy, in CI or in a pre-push hook. `--md dashboard.md`
+4. Run `python3 -m geo_harness check public` before every deploy. On your own machine a pre-push hook is enough, with
+   nothing to pay for or wait for: put the lines below in `.git/hooks/pre-push`, and `chmod +x` it. `--md dashboard.md`
    also writes the dashboard as Markdown, and `--format json` prints it as JSON.
 5. Run the live checks on a schedule, not in the gate: `python3 -m geo_harness bots` and
    `python3 -m geo_harness profiles public`.
+
+```bash
+#!/bin/sh
+# .git/hooks/pre-push: a push with a blocking problem does not leave this machine
+python3 -m geo_harness check public
+```
+
+Only the state of the site blocks. AI answers change on their own, so the panel informs and never stops a publish.
 
 ## How each gate works
 
@@ -244,6 +256,11 @@ only web search and fetch, so nothing of your project, memory or connectors leak
 authority score with the median of the category leaders, using whatever metric you pick as long as it is the same one
 every time, and `panel relevance` scores the pages that link to you by how on-topic they are.
 
+`panel collect` also records what Claude searched for and which URLs it got back, so `panel gap` can say whether a lost
+answer never searched, searched and did not find you, or found you and left you out: three problems with three
+different fixes. `panel fanout` holds those real searches against your title and paragraphs. Rows can be asked with or
+without a request for sources (`--asked`), and the two are reported apart.
+
 **Search Console queries.** `queries SITE Queries.csv` (or the whole export zip) lists the queries already at
 position 15 or better, the guide that should answer each (from `target_queries`, or the closest title as a
 suggestion) and whether that title passes T1. Below position 15 a new title moves nothing, so those are listed
@@ -295,6 +312,12 @@ Most of these are things that went wrong first.
 - **Small panels lie.** With a couple dozen prompts, visibility in AI answers swings from week to week far more than
   any change I made. The panel reports intervals and flags series shorter than 30 days. In the first baseline most
   engines confused the brand with a similarly named site, which is why R2 makes `llms.txt` say what the site is not.
+- **Asking for sources makes the engine search.** My panel added "List the URLs of the pages you used" to every
+  question. I asked the same 12 questions with and without it: Claude Code searched in 36 of 36 answers with the
+  sentence and in 6 of 24 without. I had been measuring a buyer who always asks for sources. Both ways are now
+  recorded and never averaged.
+- **The counter said zero and it was wrong.** The run's own summary reported 0 web searches in all 60 answers. Its
+  events showed 50. `collect` counts events.
 - **A check that skips what it cannot read passes it.** An article whose JSON-LD had a stray line break parsed to
   nothing, so the authorship and date rules saw no article and said ok. The same happened with an empty page under a
   long menu: the menu had enough words. I found both by running the checks on a large site built with a CMS, next to
@@ -310,7 +333,7 @@ Most of these are things that went wrong first.
 
 ```text
 geo_harness/
-  cli.py              commands: check, plan, links, inventory, rules, bots, profiles, panel, queries, refresh, metrics, cohorts
+  cli.py              commands: check, plan, links, inventory, rules, bots, profiles, panel, queries, refresh, metrics, cohorts, backlinks
   config.py           geo.json defaults, merge and validation
   extract.py          one-pass HTML extraction (stdlib HTMLParser)
   urls.py             one path per page, however its URL is written
@@ -324,20 +347,23 @@ geo_harness/
   plan.py             the few moves worth doing next, and what became of the last ones
   queries.py          Search Console queries near page one, matched to their guide's title
   internal_links.py   sentences that could link to the guides near page one
-  collect.py          panel rows answered by clean `claude -p` runs
+  collect.py          panel rows answered by clean `claude -p` runs, with their searches
+  fanout.py           those searches, grouped, against your title and paragraphs
+  backlinks.py        sites that link to competitors and not to you
   refreshes.py        refreshes measured against a control group
   exports.py          page and daily search exports
   cohorts.py          age-matched publication weeks
 tests/                unittest tests on temporary fixtures; the network is always mocked
 example/              Acme Notes: a fictional site, its geo.json and sample panel data
 AGENTS.md             what an agent may do alone, and what waits for a person
-docs/                 rules.md (every rule, level, reason, source) and config.md (the schema)
+docs/                 rules.md (every rule, level, evidence, reason, source), config.md (the schema), measurement.md,
+                      manual-checklist.md
 ```
 
 ## Out of scope, on purpose
 
 - **Anything that needs a vendor account.** Search Console settings, Bing Webmaster AI reports and third-party
-  agent-readiness scanners stay on the manual list. They are real signals, but a check that needs credentials is a
+  agent-readiness scanners stay on the [manual list](docs/manual-checklist.md); their exports can be read here. They are real signals, but a check that needs credentials is a
   check nobody runs.
 - **Deploying and pinging.** The checks decide whether a publish should happen. It never publishes, and it never
   calls IndexNow or a CDN API.

@@ -1,0 +1,7 @@
+date,engine,prompt_id,variant,repetition,prompt,asked,mentions,cites,searched,queries,retrieved,sources
+2026-12-10,claude,1,base,1,Best note-taking app that stores notes as Markdown files,sources,0,0,1,best markdown note taking app 2026,https://notes-review.example/best-markdown-apps;https://forum.example.net/t/leaving-my-note-app,https://notes-review.example/best-markdown-apps
+2026-12-10,claude,1,base,2,Best note-taking app that stores notes as Markdown files,sources,0,0,1,best note taking apps markdown files;obsidian pricing,https://notes-review.example/best-markdown-apps;https://example.com/guides/export-notes-to-markdown/,https://notes-review.example/best-markdown-apps
+2026-12-10,claude,2,base,1,How do I get my notes out of a note app without losing links?,sources,0,0,1,export notes to markdown keep links,https://forum.example.net/t/leaving-my-note-app,https://forum.example.net/t/leaving-my-note-app
+2026-12-10,claude,2,base,2,How do I get my notes out of a note app without losing links?,sources,1,1,1,export notes markdown without losing links,https://example.com/guides/export-notes-to-markdown/,https://example.com/guides/export-notes-to-markdown/
+2026-12-10,claude,1,base,1,Best note-taking app that stores notes as Markdown files,plain,0,0,0,,,
+2026-12-10,claude,2,base,1,How do I get my notes out of a note app without losing links?,plain,0,0,0,,,
