@@ -9,6 +9,17 @@ exits 1 when something would block the next publish.
 ![python](https://img.shields.io/badge/python-3.10%2B%20·%20stdlib%20only-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
+**What it caught on a real site**, a product site with about a hundred guides in two languages:
+
+- A deploy from a worktree that held only part of the site replaced production, and 23 indexed pages returned 404 for
+  a week while the CDN kept serving them from cache. G3 now stops any deploy that would ship less than is live.
+- My first answer-first rule flagged 61 pages. It measured the wrong thing: by the first sentence, which is what an AI
+  answer lifts, 12 were too long. A threshold I had made up overstated the problem fivefold.
+- Asking the engine for its sources changes what you measure: Claude Code searched the web in 36 of 36 answers with
+  that sentence and in 6 of 24 without. The panel now records both and never averages them.
+
+[Everything I got wrong building it](#what-i-learned-building-it), with what changed because of it.
+
 ---
 
 ## Why
@@ -42,6 +53,48 @@ languages. This repo is the engine without the site: everything site-specific mo
 
 Each rule, its default level, what evidence backs it, its reason and its source is in
 [`docs/rules.md`](docs/rules.md). The config schema is in [`docs/config.md`](docs/config.md).
+
+## Quick start
+
+Python 3.10+ and nothing else. To install it instead of cloning it:
+
+```bash
+pip install "git+https://github.com/csmoya/stay-cited-by-ai-search"
+```
+
+```bash
+git clone https://github.com/csmoya/stay-cited-by-ai-search && cd stay-cited-by-ai-search
+
+python3 -m geo_harness check example/site      # the dashboard: exits 1 if anything blocks
+python3 -m geo_harness rules                   # every rule and its level
+python3 -m unittest discover -s tests          # offline test suite
+```
+
+The example is **Acme Notes**, a made-up note-taking app on `example.com` with five guides, each built to pass or
+fail something on purpose (see [`example/README.md`](example/README.md)). Real output:
+
+```text
+geo-harness · Acme Notes · example/site · 2026-12-11
+
+  ok    R1   robots.txt declares Content-Signal and the sitemap
+  ok    R2   llms.txt names the brand and disambiguates look-alikes
+  FAIL  R9   no indexable page blocks snippets
+              /guides/encrypt-your-notes/ (blocks snippets)
+  ...
+BLOCKED: 10 blocking, 7 warning(s), 8 passed, 4 off
+```
+
+A page that is about to be published is held to the bar that old pages are only warned about:
+
+```text
+$ python3 -m geo_harness check example/site --only R13,T1,T2 --new /guides/export-notes-as-markdown-files/
+
+  FAIL  R13  each guide gets enough prose links from other pages
+              /guides/export-notes-as-markdown-files/ gets 1 prose link(s), minimum 2
+  ok    T1   guide titles are short and contain the target query
+  FAIL  T2   no two guides compete for the same search
+              /guides/export-notes-as-markdown-files/ <-> /guides/export-notes-to-markdown/: similarity 0.59 (shared: export markdown notes)
+```
 
 ## What should I do this week?
 
@@ -86,84 +139,6 @@ python3 -m geo_harness cohorts example/cohorts.csv --as-of 2026-12-16
 
 [Measurement guide](docs/measurement.md) covers Search Console and Bing CSVs, source URLs,
 missing observations and publication cohorts. All examples use synthetic data.
-
-## Quick start
-
-Python 3.10+ and nothing else. To install it instead of cloning it:
-
-```bash
-pip install "git+https://github.com/csmoya/stay-cited-by-ai-search"
-```
-
-```bash
-git clone https://github.com/csmoya/stay-cited-by-ai-search && cd stay-cited-by-ai-search
-
-python3 -m geo_harness check example/site      # the dashboard: exits 1 if anything blocks
-python3 -m geo_harness rules                   # every rule and its level
-python3 -m unittest discover -s tests          # offline test suite
-```
-
-The example is **Acme Notes**, a made-up note-taking app on `example.com` with five guides, each built to pass or
-fail something on purpose (see [`example/README.md`](example/README.md)). Real output:
-
-```text
-geo-harness · Acme Notes · example/site · 2026-12-11
-
-  ok    R1   robots.txt declares Content-Signal and the sitemap
-  ok    R2   llms.txt names the brand and disambiguates look-alikes
-  ok    R7   Markdown mirror (index.md) for agents
-  FAIL  R8   search index for agents is present and fresh
-              search-index.json is stale: 1 page(s) missing, e.g. /guides/what-is-a-backlink-graph/
-  FAIL  R9   no indexable page blocks snippets
-              /guides/encrypt-your-notes/ (blocks snippets)
-  FAIL  R10  content is text: a visible h1, enough words, alt on every img
-              /guides/encrypt-your-notes/ (1 img without alt)
-  FAIL  R11  articles name their author and link to a real author page
-              /guides/encrypt-your-notes/ (no byline link to /about/ada-park/)
-  FAIL  R12  honest dates; sitemap lastmod = dateModified
-              /guides/sync-notes-between-devices/ (sitemap lastmod 2026-10-02 != dateModified 2026-11-28)
-  warn  R13  each guide gets enough prose links from other pages
-              /guides/encrypt-your-notes/ gets 0 prose link(s), minimum 2
-              /guides/export-notes-as-markdown-files/ gets 1 prose link(s), minimum 2
-  warn  R14  each guide opens with a short answer
-              /guides/sync-notes-between-devices/ (first paragraph lacks class 'answer', first sentence has 43 words, max 35, opens with filler)
-  warn  R15  home page declares the Organization with sameAs
-              Organization has 2 sameAs link(s); target 4 (add real profiles only)
-  FAIL  R16  every JSON-LD block is valid JSON
-              /guides/encrypt-your-notes/ (Expecting property name enclosed in double quotes: line 1 column 39 (char 38))
-  FAIL  R17  each page has one canonical and it is its own
-              /guides/export-notes-as-markdown-files/ (conflicting canonicals: https://example.com/guides/export-notes-as-markdown-files/, https://example.com/guides/export-notes-to-markdown/)
-  FAIL  R18  internal links lead to pages that exist
-              does not exist: /guides/old-pricing-plans/ linked from 1 page(s), e.g. /guides/sync-notes-between-devices/
-  warn  R19  every page has its own title and description
-              /guides/ has no meta description
-  FAIL  R20  hreflang alternates are complete and reciprocal
-              /guides/encrypt-your-notes/ (hreflang without a URL: es)
-  ok    G1   sitemap lists exactly the indexable pages on disk
-  ok    G2   no sitemap page carries noindex
-  FAIL  G3   no live page disappears with this publish
-              would 404: /guides/old-pricing-plans/
-  warn  T1   guide titles are short and contain the target query
-              /guides/encrypt-your-notes/ 'Encrypt your notes end to end on every device you own, step by step' (67 characters, max 60)
-  warn  T2   no two guides compete for the same search
-              /guides/export-notes-as-markdown-files/ <-> /guides/export-notes-to-markdown/: similarity 0.59 (shared: export markdown notes)
-  warn  C1   priority topics cover their sub-questions
-              getting notes out: nothing answers moving to another app
-
-BLOCKED: 10 blocking, 7 warning(s), 5 passed, 4 off
-```
-
-A page that is about to be published is held to the bar that old pages are only warned about:
-
-```text
-$ python3 -m geo_harness check example/site --only R13,T1,T2 --new /guides/export-notes-as-markdown-files/
-
-  FAIL  R13  each guide gets enough prose links from other pages
-              /guides/export-notes-as-markdown-files/ gets 1 prose link(s), minimum 2
-  ok    T1   guide titles are short and contain the target query
-  FAIL  T2   no two guides compete for the same search
-              /guides/export-notes-as-markdown-files/ <-> /guides/export-notes-to-markdown/: similarity 0.59 (shared: export markdown notes)
-```
 
 ## Use it on your own site
 
