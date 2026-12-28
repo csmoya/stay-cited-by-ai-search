@@ -113,12 +113,17 @@ Guides at position 4 to 20: 4. With something to link: 1.
     from /guides/encrypt-your-notes/: Search and the [backlink graph] still work because the index is built locally after decryption and never leaves the device
 ```
 
-The export is the Pages sheet of Search Console, or its whole zip. Guides go by impressions, and so do the pages that
-could link to them. The text shows three sentences per guide and `--top` guides; `--format json` has them all.
+The export is the Pages sheet of Search Console, or its whole zip, which adds the queries. Guides go by impressions. The
+sentences go by how much their phrase was searched, then by the impressions of their page. The text shows three sentences per guide and `--top` guides; `--format json` has them all.
 
 - **Where the phrases come from.** The export does not say which query brings each page, so they come from the guide:
   its `target_queries`, title, `h1` and address. Set `target_queries` to get better ones: those phrases are always
-  tried, while the others must be about that guide alone and have a word that most guides do not use.
+  tried, while the others must be about that guide alone and have a word that most guides do not use. With the zip, an
+  exported query at position `--near` or better that contains a target query adds its phrases to that guide.
+- **`searched`** is the impressions of the exported queries that contain the phrase. Without it, the phrase is not
+  proven useless: Search Console leaves most queries out.
+- **Another product.** Fill in `entities`. A sentence that names one product is not offered to a guide about another; if
+  it names none, its page's title, `h1`, address and target queries decide. The last line counts what was left out.
 - **What is left out.** Pages that already link to the guide, the opening paragraph (the answer that gets quoted),
   headings, menus, `exclude_sources` of R13 and guides in another language.
 - **`reword`** marks links whose text is in `generic_anchors`.

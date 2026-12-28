@@ -269,7 +269,9 @@ apart.
 **Internal links.** `links SITE Pages.csv` (or the zip) takes the guides at position 4 to 20 and lists the sentences of
 your other guides that already use their words without linking them, plus the links to reword. It proposes and never
 edits. A phrase in another guide's target query is not offered, because linking it would make the two compete, and
-frozen pages say so. Expect to discard some: it matches words, and you judge whether the link helps the reader.
+frozen pages say so. A sentence about one of your `entities` is not offered to a guide about another, and with the zip
+the phrases people searched for come first. Expect to discard many: it matches words, and you judge whether the link
+helps the reader.
 
 **Refreshes.** `refresh register` records a page's word count before an edit and picks controls: pages in the same
 section with the closest baseline impressions, frozen while the experiment runs. `refresh close` classifies the edit

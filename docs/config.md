@@ -32,7 +32,7 @@ Relative paths inside the file are resolved from the file's own directory.
 | `hidden_classes` | list | `[]` | Classes your stylesheet hides (`display: none`). R10 uses them to tell a hidden `h1`, because the checks do not read CSS |
 | `title_suffix` | string | `""` | Removed from `<title>` before T1 and T2 (e.g. `" \| Acme Notes"`) |
 | `target_queries` | `{path: query}` or `{path: {query, also}}` | `{}` | T1 (the title must contain the query's words), T2 (two pages with the same query always clash). `also` lists other searches that land on the page: `queries` matches them, the title need not contain them. Keys starting with `_` are notes |
-| `entities` | list | `[]` | Product or tool names. T2 only compares pages that name the same entities, or where one names none |
+| `entities` | list | `[]` | Product or tool names. T2 only compares pages that name the same entities, or where one names none. `links` does not offer a sentence about one to a guide about another |
 | `reviewed_pairs` | list of `{pair: [a, b], why}` | `[]` | T2 pairs a person reviewed and kept on purpose. Write the reason. Any other shape is an error, not a silent skip |
 | `planned` | path to a JSON file | `null` | Guides written but not published yet, as `[{path, title, h1}]`. T2 compares them too, so a clash shows before the day the page goes out. Generate the file from wherever you keep your schedule. A planned path that is already on disk is ignored: the published page wins |
 | `coverage` | `{topic: {pages: [...], subquestions: {name: [regex...]}}}` | `{}` | C1 |

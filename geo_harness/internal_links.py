@@ -5,22 +5,28 @@ down it takes more than links. For each of those guides this looks in the prose 
 is about (its target queries, title, h1 or address) that is not linked yet. It proposes and never edits: a person
 decides whether the link helps whoever is reading that sentence.
 
-A Search Console export does not say which query brings each page, so the phrases come from the pages themselves:
+A Search Console export does not say which query brings each page, so the phrases come from the pages themselves and
+from the exported queries that contain a guide's target query:
   - A phrase is a run of consecutive words, two of them at least with meaning. The longest one wins.
   - A phrase inside the target query of another guide is that guide's: linking it here would make the two compete.
   - Outside target queries, a phrase that fits several guides, or made only of words most guides use, says little
     about any of them and is left out.
+  - A sentence about one product does not link to a guide about another (`entities` in geo.json). A sentence that names
+    none is about the products its page is about.
+  - Phrases people searched for come first. The others stay: Search Console hides most queries, so not seeing a phrase
+    there proves nothing.
 The opening paragraph is left alone, because it is the answer that gets quoted.
 """
 from __future__ import annotations
 
 import re
 from collections import Counter
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Sequence, Set, Tuple
 
 from .checks.pages import inbound_anchors, is_generic, prose_sources
 from .checks.titles import STOPWORDS, clean_title, normalize
 from .core import Context
+from .queries import review
 from .site import Page
 
 FIRST, NEAR = 4, 20
@@ -62,8 +68,21 @@ def _grams(text: str) -> Dict[Gram, Tuple[int, int]]:
     return out
 
 
-def phrases(ctx: Context) -> Dict[str, Set[Gram]]:
-    """{guide: the phrases that are about it and about no other guide in its language}."""
+def _products(ctx: Context, text: str) -> Set[str]:
+    """The `entities` a text names, as whole words."""
+    text = normalize(text)
+    return {e for e in map(normalize, ctx.config["entities"]) if re.search(rf"(?<!\w){re.escape(e)}(?!\w)", text)}
+
+
+def _page_products(ctx: Context, url: str) -> Set[str]:
+    """The products a page is about: those in its title, h1, address and target queries."""
+    data, config = ctx.site.indexable[url].data, ctx.config
+    return _products(ctx, "\n".join([data.title, *data.h1, url, config["target_queries"].get(url, ""), *config.also_queries.get(url, [])]))
+
+
+def phrases(ctx: Context, queries: Sequence[dict] = (), near: int = NEAR) -> Dict[str, Set[Gram]]:
+    """{guide: the phrases that are about it and about no other guide in its language}. An exported query counts for a
+    guide when it contains its target query; a pairing by title words is only a guess, so it is not used."""
     config = ctx.config
     guides = {u: p for u, p in ctx.site.indexable.items() if config.is_guide(u)}
     searched, said, vocabulary = {}, {}, {}
@@ -71,12 +90,16 @@ def phrases(ctx: Context) -> Dict[str, Set[Gram]]:
     wanted: Dict[str, Counter] = {}    # language: guides whose target queries have it
     spread: Dict[str, Counter] = {}    # language: guides that use each word
     size = Counter(config.lang_of(u) for u in guides)
+    asked: Dict[str, Set[Gram]] = {}
+    for q in review(ctx, list(queries), near)["close"]:
+        if q["match"] == "target":
+            asked.setdefault(q["guide"], set()).update(_grams(q["query"]))
     for url, page in guides.items():
         lang = config.lang_of(url)
-        queries = [config["target_queries"].get(url, ""), *config.also_queries.get(url, [])]
+        targets = [config["target_queries"].get(url, ""), *config.also_queries.get(url, [])]
         slug = url.strip("/").split("/")[-1].replace("-", " ")
-        searched[url] = {g for q in queries for g in _grams(q)}
-        said[url] = {g for t in [clean_title(page.data.title, config["title_suffix"]), *page.data.h1, slug] for g in _grams(t)}
+        searched[url] = {g for q in targets for g in _grams(q)}
+        said[url] = {g for t in [clean_title(page.data.title, config["title_suffix"]), *page.data.h1, slug] for g in _grams(t)} | asked.get(url, set())
         vocabulary[url] = {w for run in _words(page.data.prose_text) for w, _, _ in run}
         for counts, items in ((fits, searched[url] | said[url]), (wanted, searched[url]), (spread, vocabulary[url])):
             counts.setdefault(lang, Counter()).update(items)
@@ -115,27 +138,42 @@ def _index(page: Page) -> Dict[Gram, dict]:
     return out
 
 
-def suggest(ctx: Context, metrics: Dict[str, dict], frozen: Dict[str, str], near: int = NEAR) -> List[dict]:
-    """The guides at position 4 to `near`, most seen first, with their links and the sentences that could link to them."""
+def _same_product(guide: Set[str], sentence: Set[str]) -> bool:
+    return not guide or not sentence or bool(guide & sentence)
+
+
+def suggest(ctx: Context, metrics: Dict[str, dict], frozen: Dict[str, str], near: int = NEAR,
+            queries: Sequence[dict] = ()) -> List[dict]:
+    """The guides at position 4 to `near`, most seen first, with their links and the sentences that could link to them.
+    `queries` are the rows of `read_queries`, when the export has them."""
     if not all("position" in r for r in metrics.values()):
         raise ValueError("the pages export has no position column")
     targets = [u for u in ctx.site.indexable if ctx.config.is_guide(u) and FIRST <= metrics.get(u, {}).get("position", 0) <= near]
-    found, about = inbound_anchors(ctx, targets), phrases(ctx)
+    found, about = inbound_anchors(ctx, targets), phrases(ctx, queries, near)
     sources = {u: _index(p) for u, p in prose_sources(ctx).items()}
+    searches: Counter = Counter()  # impressions of the exported queries that have each phrase
+    for q in queries:
+        for g in _grams(q["query"]):
+            searches[g] += q["impressions"]
+    products = {u: _page_products(ctx, u) for u in {*targets, *sources}}
     out = []
     for target in sorted(targets, key=lambda u: -metrics[u]["impressions"]):
-        rows = []
+        rows, other_product = [], 0
         for source, index in sources.items():
             if source == target or source in found[target] or ctx.config.lang_of(source) != ctx.config.lang_of(target):
                 continue
             hits = about[target] & index.keys()
-            if hits:
-                rows.append({"source": source, **index[max(hits, key=lambda g: (len(g), g))], "impressions": metrics.get(source, {}).get("impressions", 0),
-                             "frozen": frozen.get(source)})
+            fits = [g for g in hits if _same_product(products[target], _products(ctx, index[g]["sentence"]) or products[source])]
+            if fits:
+                best = max(fits, key=lambda g: (len(g), g))
+                rows.append({"source": source, **index[best], "impressions": metrics.get(source, {}).get("impressions", 0),
+                             "searched": searches[best], "frozen": frozen.get(source)})
+            other_product += bool(hits and not fits)
         out.append({"guide": target, "position": metrics[target]["position"], "impressions": metrics[target]["impressions"],
                     "links": len(found[target]), "frozen": frozen.get(target),
                     "vague": [{"source": s, "anchor": t} for s, ts in found[target].items() for t in ts if is_generic(ctx, t)],
-                    "suggestions": sorted(rows, key=lambda r: (-r["impressions"], r["source"]))})
+                    "suggestions": sorted(rows, key=lambda r: (-r["searched"], -r["impressions"], r["source"])),
+                    "other_product": other_product})
     return out
 
 
@@ -149,9 +187,13 @@ def format_suggestions(data: List[dict], near: int = NEAR, top: int = 10) -> str
         lines += [f"    reword '{v['anchor']}' in {v['source']}" for v in g["vague"]]
         for r in g["suggestions"][:SHOWN]:
             shown = r["sentence"].replace(r["anchor"], f"[{r['anchor']}]", 1)
-            lines.append(f"    from {r['source']}: {shown}" + (f"  (frozen: {r['frozen']})" if r["frozen"] else ""))
+            lines.append(f"    from {r['source']}: {shown}" + (f"  (searched: {r['searched']} impressions)" if r["searched"] else "")
+                         + (f"  (frozen: {r['frozen']})" if r["frozen"] else ""))
         if len(g["suggestions"]) > SHOWN:
             lines.append(f"    and {len(g['suggestions']) - SHOWN} more (--format json)")
+    left_out = sum(g["other_product"] for g in data)
+    if left_out:
+        lines += ["", f"Left out: {left_out} sentence(s) about another product."]
     if len(useful) > top:
         lines += ["", f"{len(useful) - top} more guide(s) (--top {len(useful)})"]
     return "\n".join(lines)

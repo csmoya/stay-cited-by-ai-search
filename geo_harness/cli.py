@@ -91,10 +91,17 @@ def cmd_queries(args) -> int:
 
 def cmd_links(args) -> int:
     from . import internal_links
+    from .queries import read_queries
     ctx = _context(args)
     settings = ctx.config["refreshes"]
     frozen = RefreshLog(ctx.config.path(settings["log"]), ctx.site, settings, ctx.today).frozen()
-    data = internal_links.suggest(ctx, read_export(args.export, ctx.config.site_url), frozen, args.near)
+    pages, searches = read_export(args.export, ctx.config.site_url), []
+    if args.export.endswith(".zip"):  # a Pages.csv has no queries
+        try:
+            searches = read_queries(args.export)
+        except ValueError as exc:
+            print(f"Going on without the queries: {exc}", file=sys.stderr)
+    data = internal_links.suggest(ctx, pages, frozen, args.near, searches)
     print(json.dumps(data, indent=2, ensure_ascii=False) if args.format == "json"
           else internal_links.format_suggestions(data, args.near, args.top))
     return 0
