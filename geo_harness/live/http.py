@@ -28,6 +28,18 @@ def get(url: str, user_agent: str = BROWSER_UA, timeout: float = 20) -> Tuple[in
         return 0, b""
 
 
+def headers(url: str, user_agent: str = BROWSER_UA, timeout: float = 20) -> Tuple[int, dict]:
+    """(status, response headers with lowercase names). Status 0 means no answer at all."""
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, {k.lower(): v for k, v in r.headers.items()}
+    except urllib.error.HTTPError as e:
+        return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return 0, {}
+
+
 def resolve(url: str, user_agent: str = BROWSER_UA, timeout: float = 20) -> Tuple[int, str]:
     """(status, final URL after redirects). GET, never HEAD: servers often answer HEAD without their redirect
     rules. Status 0 means no answer at all."""

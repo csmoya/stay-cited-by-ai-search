@@ -45,6 +45,8 @@ DEFAULT_RULES = {
     "R24": {"level": "warn"},
     "R25": {"level": "warn", "min_sources": 1, "exclude": []},
     "R26": {"level": "warn"},
+    "R27": {"level": "warn"},
+    "R28": {"level": "warn"},
     "G1": {"level": "block"},
     "G2": {"level": "block"},
     "G3": {"level": "block", "inventory": None},

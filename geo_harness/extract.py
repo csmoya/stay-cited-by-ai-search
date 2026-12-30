@@ -43,6 +43,13 @@ class PageData:
     byline_links: List[str] = field(default_factory=list)  # prose links plus the header and asides of the content
     anchors: List[Tuple[str, str]] = field(default_factory=list)
     first_paragraph: Optional[Tuple[str, str]] = None  # (class attribute, text) of the first <p> after the h1
+    doctype: str = ""
+    lang: Optional[str] = None  # the <html lang>, None without one
+    charset: bool = False
+    viewport: Optional[str] = None
+    unnamed: List[str] = field(default_factory=list)  # visible links and buttons a screen reader cannot name
+    unlabeled: List[str] = field(default_factory=list)  # visible form fields without a label
+    heading_levels: List[int] = field(default_factory=list)  # visible h1-h6 in document order
 
     @property
     def prose_links(self) -> List[str]:
@@ -88,6 +95,9 @@ class _Extractor(HTMLParser):
         self._jsonld = None
         self._h1_done = False
         self._para = None  # (class, [text]) while capturing the first paragraph
+        self._named = []  # open <a href> and <button>: [tag, named, [text], what]
+        self._fields = []  # (id, named, what) of each visible form field
+        self._label_for = set()
 
     # --- state derived from the open elements -------------------------------------------
     def _any(self, flag):
@@ -97,9 +107,38 @@ class _Extractor(HTMLParser):
         return any(f.tag == tag for f in self.stack)
 
     # --- parser callbacks ---------------------------------------------------------------
+    def handle_decl(self, decl):
+        if decl.lower().startswith("doctype"):
+            self.d.doctype = decl
+
+    def _visible(self, a) -> bool:
+        return not (self._any("hidden") or self._any("invisible") or "hidden" in a
+                    or a.get("aria-hidden", "").lower() == "true" or _HIDDEN_STYLE.search(a.get("style", "")))
+
+    def _accessibility(self, tag, a):
+        has_name = any(a.get(k, "").strip() for k in ("aria-label", "aria-labelledby", "title"))
+        if tag in HEADINGS and self._visible(a):
+            self.d.heading_levels.append(int(tag[1]))
+        if tag == "label" and a.get("for"):
+            self._label_for.add(a["for"])
+        elif tag == "img" and a.get("alt", "").strip() and self._named:
+            self._named[-1][1] = True  # a linked image names its link
+        elif tag == "svg" and has_name and self._named:
+            self._named[-1][1] = True
+        elif tag in ("a", "button") and (tag == "button" or a.get("href")):
+            what = a.get("href") or a.get("class") or tag
+            self._named.append([tag, has_name or not self._visible(a), [], what])
+        elif tag in ("input", "select", "textarea") and self._visible(a):
+            kind = a.get("type", "text").lower() if tag == "input" else tag
+            if kind in ("hidden", "submit", "button", "reset", "image"):
+                return
+            named = has_name or self._in("label")
+            self._fields.append((a.get("id", ""), named, f"{tag} {a.get('name') or a.get('id') or kind}".strip()))
+
     def handle_starttag(self, tag, attrs):
         a = {k.lower(): (v or "") for k, v in attrs}
         self._collect_attributes(tag, a)
+        self._accessibility(tag, a)
         if tag == "br" and self._blocks:
             self._blocks[-1][1].append(" ")
         if tag in VOID:
@@ -141,6 +180,12 @@ class _Extractor(HTMLParser):
     def _collect_attributes(self, tag, a):
         if tag in ("span", "div", "section") and "data-nosnippet" in a:
             self.d.has_data_nosnippet = True
+        if tag == "html" and "lang" in a:
+            self.d.lang = a["lang"].strip()
+        if tag == "meta" and ("charset" in a or "charset=" in a.get("content", "").lower()):
+            self.d.charset = True
+        if tag == "meta" and a.get("name", "").lower() == "viewport":
+            self.d.viewport = a.get("content", "")
         if tag == "meta" and a.get("name", "").lower() in ROBOTS_NAMES:
             self.d.robots.append(a.get("content", "").lower())
         elif tag == "meta" and a.get("name", "").lower() == "description":
@@ -195,6 +240,10 @@ class _Extractor(HTMLParser):
             self._h1_done = True
         elif tag == "p" and self._para is not None:
             self._finish_paragraph()
+        if tag in ("a", "button") and self._named and self._named[-1][0] == tag:
+            t, named, parts, what = self._named.pop()
+            if not named and not _squash("".join(parts)):
+                self.d.unnamed.append(f"{t} {what}")
         if tag == "a":
             self._link = None
         elif self._blocks and self._blocks[-1][0] == tag:
@@ -212,6 +261,8 @@ class _Extractor(HTMLParser):
         if self._in("title") and not self._any("hidden"):  # an <svg><title> is not the page title
             self._title.append(data)
             return
+        if self._named and (not self._any("hidden") or (self._in("svg") and self._in("title"))):
+            self._named[-1][2].append(data)  # an icon's <svg><title> names its link
         if self._any("hidden"):
             return
         self._text.append(data)
@@ -251,6 +302,7 @@ class _Extractor(HTMLParser):
         blocks = self._article_blocks if self._saw_article else self._main_blocks
         self.d.prose_blocks = [b for b in ("".join(parts).strip() for parts in blocks) if b]
         self.d.byline_links = self._article_bylines if self._saw_article else self._main_bylines
+        self.d.unlabeled = [what for fid, named, what in self._fields if not named and fid not in self._label_for]
         return self.d
 
 

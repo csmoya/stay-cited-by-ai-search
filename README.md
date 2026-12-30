@@ -47,6 +47,7 @@ languages. This repo is the engine without the site: everything site-specific mo
 | Entities and sources | R24-R26 | One `@id` per entity, defined, with one type and one logo; guides that link to outside sources; JSON-LD headline, product name and FAQ questions that are on the page |
 | Publish gates | G1-G3 | Sitemap equals the pages on disk, no noindex in the sitemap, **no inventoried page disappears or becomes noindex** |
 | Content | T1, T2, C1 | Titles that contain the query, no two guides competing for one search, sub-question coverage per topic |
+| Classic SEO | R27-R28, `headers`, `render`, `vitals` | A well-formed document (doctype, charset, lang, viewport); links, buttons and fields with names and no skipped heading levels; security headers; text that does not need JavaScript; Core Web Vitals |
 | Live | `bots`, `profiles` | Answer-engine bots get the same page a browser gets; external profiles name the brand and link back |
 | Internal links | `links` | Sentences already on your site that could link to the guides near page one, and links that say only "this guide" |
 | Planning | `plan` | At most five moves out of everything above, for a person to approve, and whether the last ones worked |
@@ -199,6 +200,16 @@ answer engine two half entities where there should be one. R25 wants each guide 
 source, not counting the brand's own profiles. R26 checks that the headline, product name and FAQ questions in the
 JSON-LD are also in the visible text. All three warn by default.
 
+**Classic SEO (R27-R28, `headers`, `render`, `vitals`).** The breadth of an ordinary SEO audit, for the parts that
+matter to a content site. R27 and R28 read the HTML on disk: doctype, charset, `lang`, viewport and a single title;
+links and buttons a screen reader can name, labelled form fields and headings that do not skip a level. The other
+three need the live site. `headers` reads the security headers of the sample pages. `render` compares each page as
+served with the same page after Chrome runs its scripts, because answer engines' crawlers do not run JavaScript.
+`vitals` runs Lighthouse on mobile and desktop and holds LCP, CLS and TBT to Google's "good" thresholds. `render`
+and `vitals` use Chrome and Lighthouse if the machine has them; if not, they print "not measured" and exit 2, never a
+pass. All of this improves classic search and the reader's visit. Its effect on AI citations is not measured, so
+nothing here blocks.
+
 **Publish gates (G1-G3).** G1 compares the sitemap with the indexable pages on disk in both directions. G2 catches
 `noindex` pages in the sitemap. G3 compares what is about to be published with an inventory of what is live today,
 read from a file or a URL. It does not trust the local sitemap, because the local tree is exactly what might be
@@ -317,16 +328,16 @@ Most of these are things that went wrong first.
 
 ```text
 geo_harness/
-  cli.py              commands: check, plan, links, inventory, rules, bots, profiles, panel, queries, refresh, metrics, cohorts, backlinks
+  cli.py              commands: check, plan, links, inventory, rules, bots, headers, render, vitals, profiles, panel, queries, refresh, metrics, cohorts, backlinks
   config.py           geo.json defaults, merge and validation
   extract.py          one-pass HTML extraction (stdlib HTMLParser)
   urls.py             one path per page, however its URL is written
   site.py             the site on disk: one page per index.html
   rules.py            rule registry and runner
   report.py           text, Markdown and JSON dashboards
-  checks/             discovery (R1-R8), pages (R9-R16), head (R17, R19, R20), links (R18), products (R21-R23), entities (R24-R26), publishing (G1-G3),
+  checks/             discovery (R1-R8), pages (R9-R16), head (R17, R19, R20), links (R18), products (R21-R23), entities (R24-R26), markup (R27-R28), publishing (G1-G3),
                       titles (T1), cannibalization (T2), coverage (C1)
-  live/               http (the only network code), bots, profiles
+  live/               http (the only network code), bots, profiles, classic (headers, render, vitals)
   panel.py            AI answer panel: template, Wilson intervals, sources, lost reasons, gap, authority gap, relevance
   plan.py             the few moves worth doing next, and what became of the last ones
   queries.py          Search Console queries near page one, matched to their guide's title

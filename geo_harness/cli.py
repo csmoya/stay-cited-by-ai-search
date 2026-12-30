@@ -14,7 +14,7 @@ from .config import Config, ConfigError, find_config, load
 from .cohorts import cohorts
 from .core import Context
 from .exports import metrics_report
-from .live import bots, http, profiles
+from .live import bots, classic, http, profiles
 from .refreshes import RefreshLog, read_export
 from .rules import EVIDENCE, RULES, run
 from .site import Site
@@ -150,6 +150,40 @@ def cmd_bots(args) -> int:
     pages = sum(len(v) for v in samples.values())
     print(f"{len(problems)} problem(s)" if problems else f"ok: {len(bots.BOTS)} bots read {pages} sample page(s)")
     return 1 if problems else 0
+
+
+def _sample_urls(args) -> list:
+    return [host + path for host, paths in bots.samples_from_config(_config_for(args)).items() for path in paths]
+
+
+def _report(problems, ok: str, skipped=None) -> int:
+    """Exit 0 clean, 1 problems, 2 not measured: a missing tool is never a pass."""
+    if skipped:
+        print(skipped)
+        return 2
+    for p in problems:
+        print(f"warn {p}")
+    print(f"{len(problems)} problem(s)" if problems else ok)
+    return 1 if problems else 0
+
+
+def cmd_headers(args) -> int:
+    urls = _sample_urls(args)
+    return _report(classic.check_headers(urls), f"ok: security headers on {len(urls)} sample page(s)")
+
+
+def cmd_render(args) -> int:
+    urls = _sample_urls(args)
+    problems, skipped = classic.check_render(urls)
+    return _report(problems, f"ok: the text of {len(urls)} sample page(s) is in the HTML as served", skipped)
+
+
+def cmd_vitals(args) -> int:
+    urls = _sample_urls(args)
+    lines, problems, skipped = classic.check_vitals(urls)
+    for line in lines:
+        print(f"     {line}")
+    return _report(problems, f"ok: Core Web Vitals good on {len(urls)} sample page(s) (lab)", skipped)
 
 
 def cmd_profiles(args) -> int:
@@ -378,6 +412,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = with_config(sub.add_parser("bots", help="live: can AI search bots read the sample pages?"))
     p.add_argument("--robots-only", action="store_true")
     p.set_defaults(func=cmd_bots)
+
+    p = with_config(sub.add_parser("headers", help="live: security headers of the sample pages"))
+    p.set_defaults(func=cmd_headers)
+
+    p = with_config(sub.add_parser("render", help="live: is the text in the HTML as served, without JavaScript? (Chrome)"))
+    p.set_defaults(func=cmd_render)
+
+    p = with_config(sub.add_parser("vitals", help="live: Core Web Vitals of the sample pages, mobile and desktop (Lighthouse)"))
+    p.set_defaults(func=cmd_vitals)
 
     p = with_config(sub.add_parser("profiles", help="live: external profiles name the brand and link back"))
     p.add_argument("site", nargs="?", help="site directory, to cross-check the home page sameAs")
