@@ -27,6 +27,11 @@ def article_of(page: Page, article_types) -> Optional[dict]:
     return None
 
 
+def excluded(ctx: Context, rid: str, url: str) -> bool:
+    """The page is under a prefix in the rule's `exclude` (a changelog, a news section)."""
+    return url.startswith(tuple(ctx.params(rid).get("exclude", ())))
+
+
 def _per_page(pages: Dict[str, Page], judge) -> List[Issue]:
     bad = []
     for url, page in pages.items():
@@ -198,6 +203,8 @@ def honest_dates(ctx: Context) -> List[Issue]:
     types = ctx.config["article_types"]
 
     def judge(url, page):
+        if excluded(ctx, "R12", url):
+            return []
         art = article_of(page, types)
         if art is None:
             return _unreadable_article(page, types)

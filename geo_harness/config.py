@@ -23,7 +23,7 @@ DEFAULT_RULES = {
     "R9": {"level": "block", "data_nosnippet": "review"},
     "R10": {"level": "block", "min_words": 100},
     "R11": {"level": "block", "min_author_words": 30},
-    "R12": {"level": "block"},
+    "R12": {"level": "block", "exclude": []},
     "R13": {"level": "warn", "min_inbound": 2, "exclude_sources": [],
             "generic_anchors": ["here", "click here", "link", "more", "read more", "learn more", "see more", "guide",
                                 "this guide", "the guide", "our guide", "another guide", "this other guide",
@@ -43,7 +43,7 @@ DEFAULT_RULES = {
     "R22": {"level": "warn", "min_specs": 3},
     "R23": {"level": "warn", "min_questions": 1},
     "R24": {"level": "warn"},
-    "R25": {"level": "warn", "min_sources": 1},
+    "R25": {"level": "warn", "min_sources": 1, "exclude": []},
     "R26": {"level": "warn"},
     "G1": {"level": "block"},
     "G2": {"level": "block"},
@@ -143,6 +143,10 @@ class Config:
         for rid, params in self.data["rules"].items():
             if params.get("level") not in LEVELS:
                 raise ConfigError(f"rules.{rid}.level must be one of {', '.join(LEVELS)}")
+            # A bare string would exclude every path that starts with its first character.
+            ex = params.get("exclude", [])
+            if not (isinstance(ex, list) and all(isinstance(x, str) and x.startswith("/") for x in ex)):
+                raise ConfigError(f'rules.{rid}.exclude is a list of path prefixes like ["/news/"], not {json.dumps(ex)}')
         url = self.site_url
         if not url.startswith(("http://", "https://")):
             raise ConfigError("site.url must start with http:// or https://")

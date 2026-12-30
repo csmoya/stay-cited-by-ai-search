@@ -226,6 +226,11 @@ class Dates(SiteCase, unittest.TestCase):
         self.assertIn("missing datePublished", messages)
         self.assertIn("/guides/b/ (no lastmod", messages)
 
+    def test_excluded_section_is_not_judged(self):
+        files = {**self.files(lastmod="2026-01-15"), "news/x/index.html": guide(WORDS)}
+        cfg = {"rules": {"R12": {"level": "block", "exclude": ["/news/", "/guides/"]}}}
+        self.assertEqual(pages.honest_dates(self.ctx(files, cfg)), [])
+
     def test_no_sitemap(self):
         self.assertIn("sitemap.xml", pages.honest_dates(self.ctx({"index.html": page()}))[0].message)
 

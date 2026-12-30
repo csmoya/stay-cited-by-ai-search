@@ -74,6 +74,12 @@ class CitedSources(SiteCase, unittest.TestCase):
                  '<a href="https://w3.org/">W3C</a></nav><article>')}
         self.assertEqual([i.url for i in entities.cited_sources(self.ctx(files))], ["/guides/a/"])
 
+    def test_excluded_sections_are_not_judged(self):
+        files = {"news/a/index.html": guide(WORDS), "guides/a/index.html": guide(WORDS)}
+        cfg = {"rules": {"R25": {"level": "warn", "min_sources": 1, "exclude": ["/news/"]}},
+               "guides": [{"prefix": "/guides/", "lang": "en"}, {"prefix": "/news/", "lang": "en"}]}
+        self.assertEqual([i.url for i in entities.cited_sources(self.ctx(files, cfg))], ["/guides/a/"])
+
     def test_minimum_is_configurable(self):
         files = {"guides/a/index.html": guide(WORDS, links=["https://a.org/", "https://a.org/2"])}
         cfg = {"rules": {"R25": {"level": "warn", "min_sources": 2}}}

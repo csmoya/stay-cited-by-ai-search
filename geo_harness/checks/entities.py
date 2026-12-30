@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from ..core import Context, Issue
 from ..extract import types_of
 from ..site import Page
-from .pages import _has_prose, _per_page, article_of, home_sameas, is_author_page
+from .pages import _has_prose, _per_page, article_of, excluded, home_sameas, is_author_page
 from .titles import normalize
 
 _ENTITY_TYPES = {"Organization", "Corporation", "LocalBusiness", "OnlineBusiness", "NGO", "Person"}
@@ -89,13 +89,13 @@ def entity_graph(ctx: Context) -> List[Issue]:
 # R25 -----------------------------------------------------------------------------------------------
 def cited_sources(ctx: Context) -> List[Issue]:
     """Each guide and article links from its prose to at least `min_sources` outside sources. Links to the brand's
-    own profiles (the home page's sameAs) are not sources."""
+    own profiles (the home page's sameAs) are not sources. Pages under a prefix in `exclude` are not judged."""
     minimum = ctx.params("R25")["min_sources"]
     own = {urlsplit(u).hostname for u in home_sameas(ctx.site.pages) or []}
     own.add(urlsplit(ctx.config.site_url).hostname)
 
     def judge(url, page):
-        if is_author_page(ctx, url) or not _has_prose(ctx, url, page):
+        if excluded(ctx, "R25", url) or is_author_page(ctx, url) or not _has_prose(ctx, url, page):
             return []
         hosts = set()
         for href, _ in page.data.prose_anchors:

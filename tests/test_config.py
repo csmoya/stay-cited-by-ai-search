@@ -18,6 +18,12 @@ class ConfigTests(SiteCase, unittest.TestCase):
         with self.assertRaises(ConfigError):
             Config({"rules": {"R1": {"level": "maybe"}}})
 
+    def test_exclude_must_be_a_list_of_paths(self):
+        for bad in ("/news/", ["news/"], [1]):
+            with self.subTest(bad=bad), self.assertRaises(ConfigError):
+                Config({"rules": {"R25": {"level": "warn", "exclude": bad}}})
+        Config({"rules": {"R25": {"level": "warn", "exclude": ["/news/"]}}})
+
     def test_bad_url(self):
         with self.assertRaises(ConfigError):
             Config({"site": {"url": "example.com"}})

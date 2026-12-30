@@ -52,6 +52,7 @@ Relative paths inside the file are resolved from the file's own directory.
 | R9 | `data_nosnippet` (`"review"`): `"block"` makes a `data-nosnippet` section a blocking issue instead of a review |
 | R10 | `min_words` (`100`) |
 | R11 | `min_author_words` (`30`): what the author page must say, menus excluded |
+| R12 | `exclude` (`[]`): path prefixes whose pages are not judged, such as a changelog kept out of the sitemap on purpose |
 | R13 | `min_inbound` (`2`), `exclude_sources` (`[]`): path prefixes whose links do not count (changelogs, news), `generic_anchors` (English and Spanish defaults): link texts that say nothing about their page. Your list replaces the default |
 | R14 | `max_first_sentence_words` (`35`), `answer_class` (`null`), `filler_openers` (`welcome`, `in this guide`, `in this article`, `in this post`) |
 | R15 | `min_sameas` (`2`, blocks), `target_sameas` (`4`, advisory) |
@@ -59,7 +60,7 @@ Relative paths inside the file are resolved from the file's own directory.
 | G3 | `inventory` (`null`): file path or URL with the indexable paths that are live today, one per line (`python3 -m geo_harness inventory` writes it). A list that also holds noindex pages makes G3 report them as newly noindex. An empty inventory falls back to the live sitemap; `first_publish` (`false`) allows an empty one before the first publication (remove it afterwards) |
 | R22 | `min_specs` (`3`) |
 | R23 | `min_questions` (`1`) |
-| R25 | `min_sources` (`1`): outside hosts a guide or article links to from its prose |
+| R25 | `min_sources` (`1`): outside hosts a guide or article links to from its prose; `exclude` (`[]`): path prefixes whose pages are not judged (changelogs, news) |
 | T1 | `max_length` (`60`) |
 | T2 | `block_at` (`0.45`), `warn_at` (`0.25`) |
 
