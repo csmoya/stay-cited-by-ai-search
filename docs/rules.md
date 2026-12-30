@@ -78,6 +78,18 @@ JSON-LD declares a `Product` (or `ProductGroup`). A site without product pages p
 | R22 | warn | judgement | At least `min_specs` specs as text: table rows with a label and a value that both hold text (a header row of labels does not count), plus non-empty `<dd>` values. Commented-out HTML, scripts, templates and hidden elements do not count | An answer compares products by their attributes. "Made to last" cannot be compared; drop, weight, size and compatibility can | |
 | R23 | warn | judgement | At least `min_questions` buyer questions answered on the page: headings, `<summary>`, `<dt>` or buttons whose text ends in a question mark (an aria-hidden icon after it is ignored; the same question in a heading and its button counts once) | Fit, size, compatibility, care, shipping and returns are what a buyer asks an assistant before choosing. Answered on the product page, the page can be the source. It is there for the buyer: question blocks showed no effect on citations between pages of one site ([preprint](https://arxiv.org/html/2610.15033)) | |
 
+## Entities and sources (R24-R26)
+
+An answer engine joins what every page says about a brand into one entity, and it quotes pages whose claims it can
+check. These rules read the JSON-LD of every indexable page together. All three warn by default: most sites have
+some of these problems in old templates, and none of them is proven to move citations on its own.
+
+| Id | Default | Evidence | What it checks | Why | Source |
+|---|---|---|---|---|---|
+| R24 | warn | judgement | Across the site, every `@id` on the site's own host that a node points at (an object with only `@id` and `@type`) is defined somewhere (an object with more than that, or, for an `@id` without a fragment, a page of the site at that address, as translations point at each other); one `@id` keeps one `@type` on every page and one logo; and one Organization or Person name is not published under two `@id`s. Nested nodes and `@graph` are read. An `@id` on another host (Wikidata, a profile) is a link and owes nothing | A publisher split across two `@id`s, or a reference to an `@id` nobody defines, leaves two half entities where there should be one. The same brand with two logos or two types reads as two brands | [schema.org: @id and the data model](https://schema.org/docs/datamodel.html) |
+| R25 | warn | judgement | Each guide and article links from its prose to at least `min_sources` outside hosts (menus, header, footer and asides do not count). Links to the site itself and to the hosts of the home page's `sameAs` are not sources. Author pages are skipped | A claim with its source can be checked, and an answer can cite both. In a lab test on generative engines, adding citations to a page raised its visibility in the answers ([Aggarwal et al., GEO](https://arxiv.org/abs/2311.09735)); that was a simulation, not real citations of a live site | |
+| R26 | warn | documented | What the JSON-LD claims is in the page's visible text, ignoring case, accents and punctuation: an article's `headline`, a `Product`'s `name`, and every `Question` name of a `FAQPage` | Markup that describes text the reader cannot see is against search engines' structured-data rules, and an answer that quotes it quotes something the page does not say. A headline rewritten in the template but not on the page is the usual case | [Google: structured data general guidelines](https://developers.google.com/search/docs/appearance/structured-data/sd-policies) |
+
 ## Publish gates (G1-G3)
 
 They stop a deploy that would ship less site than is already live.

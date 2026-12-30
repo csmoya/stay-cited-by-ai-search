@@ -24,7 +24,7 @@ python3 -m geo_harness panel authority example/authority-sample.csv --config exa
 | `/drafts/new-editor/` | `noindex` and outside the sitemap, which G1 accepts | |
 
 `published-pages.txt` is the inventory of what is "live": it still lists `/guides/old-pricing-plans/`, which no
-longer exists on disk, so G3 blocks. The coverage topic in `geo.json` has one sub-question that no page answers (C1).
+longer exists on disk, so G3 blocks. Three guides cite no outside source (R25); the two clean ones cite the CommonMark spec. The coverage topic in `geo.json` has one sub-question that no page answers (C1).
 
 `panel-sample.csv` is a filled panel (3 engines, 4 prompts, 2 repetitions, 2 dates, plus brand prompts) generated
 with a fixed seed. `search-export.csv` is a search-console-style export to try `refresh register` with.

@@ -59,6 +59,7 @@ Relative paths inside the file are resolved from the file's own directory.
 | G3 | `inventory` (`null`): file path or URL with the indexable paths that are live today, one per line (`python3 -m geo_harness inventory` writes it). A list that also holds noindex pages makes G3 report them as newly noindex. An empty inventory falls back to the live sitemap; `first_publish` (`false`) allows an empty one before the first publication (remove it afterwards) |
 | R22 | `min_specs` (`3`) |
 | R23 | `min_questions` (`1`) |
+| R25 | `min_sources` (`1`): outside hosts a guide or article links to from its prose |
 | T1 | `max_length` (`60`) |
 | T2 | `block_at` (`0.45`), `warn_at` (`0.25`) |
 

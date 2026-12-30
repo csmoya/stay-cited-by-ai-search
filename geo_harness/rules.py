@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
-from .checks import cannibalization, coverage, discovery, head, links, pages, products, publishing, titles
+from .checks import cannibalization, coverage, discovery, entities, head, links, pages, products, publishing, titles
 from .config import NEW_PAGE_RULES
 from .core import Context, Issue, Rule
 
@@ -39,6 +39,10 @@ RULES: List[Rule] = [
     Rule("R21", "product pages state one offer and show the price as text", products.offer, "products", "documented"),
     Rule("R22", "product pages show their specs as text", products.specs, "products", "judgement"),
     Rule("R23", "product pages answer buyer questions on the page", products.buyer_questions, "products", "judgement"),
+    Rule("R24", "one @id per entity, defined, with one type and one logo", entities.entity_graph, "entities", "judgement"),
+    Rule("R25", "guides and articles link to outside sources", entities.cited_sources, "entities", "judgement"),
+    Rule("R26", "JSON-LD headline, product name and FAQ questions are on the page", entities.markup_matches_page,
+         "entities", "documented"),
     Rule("G1", "sitemap lists exactly the indexable pages on disk", publishing.sitemap_matches_disk, "publish", "documented"),
     Rule("G2", "no sitemap page carries noindex", publishing.no_noindex_in_sitemap, "publish", "documented"),
     Rule("G3", "no live page disappears with this publish", publishing.no_page_disappears, "publish", "judgement"),

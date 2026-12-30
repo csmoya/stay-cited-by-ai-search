@@ -44,6 +44,7 @@ languages. This repo is the engine without the site: everything site-specific mo
 | Pages | R9-R15 | Snippet-eligible, real text (a visible h1, words of its own, alt), authorship that leads to a real author page, honest dates that match the sitemap, prose links into every guide, answer-first openings, an Organization with `sameAs` |
 | Templates | R16-R20 | JSON-LD that parses, one canonical per page and its own, no internal link to a 404, a distinct title on every page, hreflang that is complete and reciprocal |
 | Product pages | R21-R23 | One offer with price and currency, the price as visible text, specs as text, buyer questions answered on the page |
+| Entities and sources | R24-R26 | One `@id` per entity, defined, with one type and one logo; guides that link to outside sources; JSON-LD headline, product name and FAQ questions that are on the page |
 | Publish gates | G1-G3 | Sitemap equals the pages on disk, no noindex in the sitemap, **no inventoried page disappears or becomes noindex** |
 | Content | T1, T2, C1 | Titles that contain the query, no two guides competing for one search, sub-question coverage per topic |
 | Live | `bots`, `profiles` | Answer-engine bots get the same page a browser gets; external profiles name the brand and link back |
@@ -192,6 +193,12 @@ value, and `<dd>` values; three generic lines of copy count zero. R23 counts buy
 in headings, FAQ summaries or accordion buttons. They judge pages under a `products` prefix and any page that
 declares a `Product`, so a site with no store passes them.
 
+**Entities and sources (R24-R26).** R24 reads the JSON-LD of every page together: an `@id` that pages point at but
+none defines, one `@id` with two types or two logos, and one organization published under two `@id`s. Each leaves an
+answer engine two half entities where there should be one. R25 wants each guide to link from its prose to an outside
+source, not counting the brand's own profiles. R26 checks that the headline, product name and FAQ questions in the
+JSON-LD are also in the visible text. All three warn by default.
+
 **Publish gates (G1-G3).** G1 compares the sitemap with the indexable pages on disk in both directions. G2 catches
 `noindex` pages in the sitemap. G3 compares what is about to be published with an inventory of what is live today,
 read from a file or a URL. It does not trust the local sitemap, because the local tree is exactly what might be
@@ -317,7 +324,7 @@ geo_harness/
   site.py             the site on disk: one page per index.html
   rules.py            rule registry and runner
   report.py           text, Markdown and JSON dashboards
-  checks/             discovery (R1-R8), pages (R9-R16), head (R17, R19, R20), links (R18), products (R21-R23), publishing (G1-G3),
+  checks/             discovery (R1-R8), pages (R9-R16), head (R17, R19, R20), links (R18), products (R21-R23), entities (R24-R26), publishing (G1-G3),
                       titles (T1), cannibalization (T2), coverage (C1)
   live/               http (the only network code), bots, profiles
   panel.py            AI answer panel: template, Wilson intervals, sources, lost reasons, gap, authority gap, relevance
