@@ -242,11 +242,13 @@ def inbound_anchors(ctx: Context, targets) -> Dict[str, Dict[str, List[str]]]:
     return found
 
 
+def _plain(s: str) -> str:
+    return " ".join(re.findall(r"\w+", normalize(s)))
+
+
 def is_generic(ctx: Context, text: str) -> bool:
     """A link text that says nothing about the page it leads to: empty, or one of `generic_anchors`."""
-    def plain(s):
-        return " ".join(re.findall(r"\w+", normalize(s)))
-    return plain(text) in {"", *map(plain, ctx.params("R13")["generic_anchors"])}
+    return _plain(text) in {"", *map(_plain, ctx.params("R13")["generic_anchors"])}
 
 
 def _has_prose(ctx: Context, url: str, page: Page) -> bool:
@@ -268,6 +270,34 @@ def inbound_links(ctx: Context) -> List[Issue]:
             shown = ", ".join(f"'{t}'" for t in sorted(set(texts)))
             vague.append(f"{u}: no link to it says what it is about ({shown})")
     return summarize(bad) + [advisory(i.message) for i in summarize(vague)]
+
+
+# R29 -----------------------------------------------------------------------------------------------
+def anchor_conflicts(ctx: Context) -> List[Issue]:
+    """One link text in the prose leads to one page: the same words pointing at two pages tell a crawler that
+    both are about the same thing. Translations of one page (hreflang alternates) count as one page. Generic texts
+    are R13's; links to pages that are not indexable are R18's."""
+    pages_by_text: Dict[str, Dict[str, int]] = {}
+    shown: Dict[str, str] = {}
+    for source, page in prose_sources(ctx).items():
+        for href, text in page.data.prose_anchors:
+            target = ctx.config.site_path(href, source)
+            if target is None or target == source or target not in ctx.site.indexable or is_generic(ctx, text):
+                continue
+            key = _plain(text)
+            shown.setdefault(key, " ".join(text.split()))
+            counts = pages_by_text.setdefault(key, {})
+            counts[target] = counts.get(target, 0) + 1
+    def one_page(url):
+        page = ctx.site.indexable[url]
+        return min({url, *(ctx.config.site_path(h, url) or url for _, h in page.data.hreflang if h)})
+
+    bad = []
+    for key, counts in sorted(pages_by_text.items(), key=lambda kv: -sum(kv[1].values())):
+        if len({one_page(u) for u in counts}) > 1:
+            where = ", ".join(f"{u} ({n})" for u, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+            bad.append(f"'{shown[key]}' leads to {len(counts)} pages: {where}")
+    return summarize(bad)
 
 
 # R14 -----------------------------------------------------------------------------------------------

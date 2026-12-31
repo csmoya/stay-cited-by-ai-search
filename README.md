@@ -41,7 +41,7 @@ languages. This repo is the engine without the site: everything site-specific mo
 | Group | Rules | In one line |
 |---|---|---|
 | Discovery files | R1-R8 | `robots.txt` with Content-Signal and Sitemap, `llms.txt` that disambiguates look-alike brands, `agents.md`, `auth.md`, AI catalog, MCP server card, Markdown mirror, a search index that is not stale |
-| Pages | R9-R15 | Snippet-eligible, real text (a visible h1, words of its own, alt), authorship that leads to a real author page, honest dates that match the sitemap, prose links into every guide, answer-first openings, an Organization with `sameAs` |
+| Pages | R9-R15, R29 | Snippet-eligible, real text (a visible h1, words of its own, alt), authorship that leads to a real author page, honest dates that match the sitemap, prose links into every guide, answer-first openings, an Organization with `sameAs`; one prose link text leads to one page |
 | Templates | R16-R20 | JSON-LD that parses, one canonical per page and its own, no internal link to a 404, a distinct title on every page, hreflang that is complete and reciprocal |
 | Product pages | R21-R23 | One offer with price and currency, the price as visible text, specs as text, buyer questions answered on the page |
 | Entities and sources | R24-R26 | One `@id` per entity, defined, with one type and one logo; guides that link to outside sources; JSON-LD headline, product name and FAQ questions that are on the page |
@@ -256,8 +256,8 @@ without a request for sources (`--asked`), and the two are reported apart.
 
 **Search Console queries.** `queries SITE Queries.csv` (or the whole export zip) lists the queries already at
 position 15 or better, the guide that should answer each (from `target_queries`, or the closest title as a
-suggestion) and whether that title passes T1. Below position 15 a new title moves nothing, so those are listed
-apart.
+suggestion) and whether that title passes T1, the ones that miss the most clicks (impressions minus clicks) first.
+Below position 15 a new title moves nothing, so those are listed apart.
 
 **Internal links.** `links SITE Pages.csv` (or the zip) takes the guides at position 4 to 20 and lists the sentences of
 your other guides that already use their words without linking them, plus the links to reword. It proposes and never
@@ -335,7 +335,7 @@ geo_harness/
   site.py             the site on disk: one page per index.html
   rules.py            rule registry and runner
   report.py           text, Markdown and JSON dashboards
-  checks/             discovery (R1-R8), pages (R9-R16), head (R17, R19, R20), links (R18), products (R21-R23), entities (R24-R26), markup (R27-R28), publishing (G1-G3),
+  checks/             discovery (R1-R8), pages (R9-R16, R29), head (R17, R19, R20), links (R18), products (R21-R23), entities (R24-R26), markup (R27-R28), publishing (G1-G3),
                       titles (T1), cannibalization (T2), coverage (C1)
   live/               http (the only network code), bots, profiles, classic (headers, render, vitals)
   panel.py            AI answer panel: template, Wilson intervals, sources, lost reasons, gap, authority gap, relevance

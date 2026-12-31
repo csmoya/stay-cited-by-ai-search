@@ -47,6 +47,7 @@ RULES: List[Rule] = [
          "classic", "documented"),
     Rule("R28", "links, buttons and fields have names; headings do not skip levels", markup.accessibility,
          "classic", "documented"),
+    Rule("R29", "one prose link text leads to one page", pages.anchor_conflicts, "pages", "judgement"),
     Rule("G1", "sitemap lists exactly the indexable pages on disk", publishing.sitemap_matches_disk, "publish", "documented"),
     Rule("G2", "no sitemap page carries noindex", publishing.no_noindex_in_sitemap, "publish", "documented"),
     Rule("G3", "no live page disappears with this publish", publishing.no_page_disappears, "publish", "judgement"),

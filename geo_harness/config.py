@@ -47,6 +47,7 @@ DEFAULT_RULES = {
     "R26": {"level": "warn"},
     "R27": {"level": "warn"},
     "R28": {"level": "warn"},
+    "R29": {"level": "warn"},
     "G1": {"level": "block"},
     "G2": {"level": "block"},
     "G3": {"level": "block", "inventory": None},

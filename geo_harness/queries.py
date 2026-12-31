@@ -6,6 +6,9 @@ changes nothing (it takes time and links), so those are listed apart, with no su
 does not say which page ranks for each query, so queries are matched to `target_queries` in geo.json; the rest are
 paired with the guide whose title shares most words. That pairing is a suggestion: check it, then add the query to
 `target_queries`.
+
+The close queries come sorted by the clicks they miss (impressions minus clicks), not by position: a query with many
+impressions and few clicks is the quick win, and a query's position in the export is already averaged over its pages.
 """
 from __future__ import annotations
 
@@ -61,7 +64,7 @@ def review(ctx: Context, rows: List[dict], near: int = NEAR) -> dict:
     max_length = ctx.params("T1")["max_length"]
     titles = {u: clean_title(p.data.title, suffix) for u, p in ctx.site.indexable.items() if ctx.config.is_guide(u)}
     close = []
-    for r in sorted((r for r in rows if r["position"] <= near), key=lambda r: r["position"]):
+    for r in sorted((r for r in rows if r["position"] <= near), key=lambda r: (r["clicks"] - r["impressions"], r["position"])):
         url, how = _guide_for(r["query"], targets, titles, ctx.config.also_queries)
         item = {**r, "guide": url, "match": how}
         if url and url in titles:
@@ -73,7 +76,7 @@ def review(ctx: Context, rows: List[dict], near: int = NEAR) -> dict:
 
 
 def format_review(data: dict, top: Optional[int] = 10) -> str:
-    lines = [f"Queries at position {data['near']} or better: {len(data['close'])}", ""]
+    lines = [f"Queries at position {data['near']} or better: {len(data['close'])}, most missed clicks first", ""]
     for r in data["close"]:
         ctr = f"{100 * r['clicks'] / r['impressions']:.0f}%" if r["impressions"] else "-"
         lines.append(f"- '{r['query']}'  pos {r['position']:.1f} · {r['impressions']} impressions · CTR {ctr}")

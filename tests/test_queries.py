@@ -28,6 +28,15 @@ class Queries(SiteCase, unittest.TestCase):
         self.assertEqual(close["markdown export guide notes"]["match"], "target")
         self.assertIsNone(close["acme notes login"]["guide"])
         self.assertEqual([r["query"] for r in data["far"]], ["encrypt vault"])
+
+    def test_close_queries_come_by_missed_clicks_not_position(self):
+        ctx = self.ctx(self.site())
+        data = queries.review(ctx, queries.read_queries(ctx.site.root / "q.csv"))
+        self.assertEqual([r["query"] for r in data["close"]],
+                         ["export notes markdown", "markdown export guide notes", "acme notes login"])
+        rows = [{"query": q, "clicks": c, "impressions": i, "position": p}
+                for q, c, i, p in (("near", 9, 10, 1.0), ("missed", 2, 500, 9.0), ("tie b", 0, 5, 8.0), ("tie a", 0, 5, 3.0))]
+        self.assertEqual([r["query"] for r in queries.review(ctx, rows)["close"]], ["missed", "tie a", "tie b", "near"])
         self.assertIn("a title will not move them", queries.format_review(data))
 
     def test_also_queries_match_their_guide(self):
@@ -61,7 +70,7 @@ class Queries(SiteCase, unittest.TestCase):
         with redirect_stdout(out):
             self.assertEqual(cli.main(["queries", str(root), str(root / "q.csv")]), 0)
             self.assertEqual(cli.main(["inventory", str(root), "--entity", "markdown"]), 0)
-        self.assertIn("Queries at position 15 or better: 3", out.getvalue())
+        self.assertIn("Queries at position 15 or better: 3, most missed clicks first", out.getvalue())
         self.assertIn("/guides/md/  'Export notes to Markdown | Acme'", out.getvalue())
         self.assertNotIn("/guides/long/", out.getvalue().split("Below position")[1])
 

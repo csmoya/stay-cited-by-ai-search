@@ -292,6 +292,44 @@ class InboundLinks(SiteCase, unittest.TestCase):
         self.assertIn("/guides/b/", msgs[0])
 
 
+class AnchorConflicts(SiteCase, unittest.TestCase):
+    @staticmethod
+    def linking(*pairs):
+        return guide(WORDS + " ".join(f'<a href="{h}">{t}</a>' for h, t in pairs))
+
+    def test_one_text_to_two_pages_warns_with_counts(self):
+        files = {"guides/a/index.html": self.linking(("/guides/c/", "Memory for Claude")),
+                 "guides/b/index.html": self.linking(("/guides/c/", "memory for claude"), ("/guides/d/", "Memory  for Claude")),
+                 "guides/c/index.html": guide(WORDS), "guides/d/index.html": guide(WORDS)}
+        msgs = [i.message for i in pages.anchor_conflicts(self.ctx(files))]
+        self.assertEqual(msgs, ["'Memory for Claude' leads to 2 pages: /guides/c/ (2), /guides/d/ (1)"])
+
+    def test_same_text_same_page_generic_and_missing_pages_pass(self):
+        files = {"guides/a/index.html": self.linking(("/guides/c/", "export notes"), ("/guides/d/", "here"),
+                                                     ("/guides/gone/", "export notes"), ("https://other.org/", "export notes")),
+                 "guides/b/index.html": self.linking(("/guides/c/#step", "Export notes"), ("/guides/c/", "here")),
+                 "guides/c/index.html": guide(WORDS), "guides/d/index.html": guide(WORDS)}
+        self.assertEqual(pages.anchor_conflicts(self.ctx(files)), [])
+
+    def test_translations_of_one_page_count_as_one(self):
+        def alt(h1):
+            return page(h1=h1, body=WORDS, head='<link rel="alternate" hreflang="es" href="/guias/c/">'
+                                                 '<link rel="alternate" hreflang="en" href="/guides/c/">')
+        files = {"guides/a/index.html": self.linking(("/guides/c/", "Memory Brain"), ("/guias/c/", "Memory Brain")),
+                 "guides/c/index.html": alt("C"), "guias/c/index.html": alt("C es")}
+        self.assertEqual(pages.anchor_conflicts(self.ctx(files)), [])
+        files["guides/d/index.html"] = guide(WORDS)
+        files["guides/b/index.html"] = self.linking(("/guides/d/", "Memory Brain"))
+        msgs = [i.message for i in pages.anchor_conflicts(self.ctx(files))]
+        self.assertEqual(msgs, ["'Memory Brain' leads to 3 pages: /guias/c/ (1), /guides/c/ (1), /guides/d/ (1)"])
+
+    def test_menus_do_not_count(self):
+        nav = '<nav><a href="/guides/d/">export notes</a></nav>'
+        files = {"guides/a/index.html": self.linking(("/guides/c/", "export notes")).replace("<article>", nav + "<article>"),
+                 "guides/c/index.html": guide(WORDS), "guides/d/index.html": guide(WORDS)}
+        self.assertEqual(pages.anchor_conflicts(self.ctx(files)), [])
+
+
 class AnswerFirst(SiteCase, unittest.TestCase):
     CFG = {"rules": {"R14": {"level": "warn", "answer_class": "answer", "max_first_sentence_words": 35,
                              "filler_openers": ["welcome", "in this guide"]}}}
